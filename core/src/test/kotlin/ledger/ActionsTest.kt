@@ -1,0 +1,57 @@
+package ledger
+
+import java.time.Instant
+import java.time.LocalDate
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class ActionsTest {
+    @Test
+    fun `delete trip sends its members back to the inbox`() {
+        val planned = trip()
+        val row = reservation(flight(), "m1").copy(tripId = planned.id, filing = Filing.FILED)
+        val result = Actions.deleteTrip(Ledger(trips = listOf(planned), reservations = listOf(row)), planned.id)
+
+        assertTrue(result.trips.isEmpty())
+        assertNull(result.reservations.single().tripId)
+        assertEquals(Filing.INBOX, result.reservations.single().filing)
+    }
+
+    @Test
+    fun `an edit survives a later absorb`() {
+        val original = reservation(flight(), "m1", "2026-09-01T00:00:00Z")
+        val edited = Actions.edit(
+            Ledger(reservations = listOf(original)),
+            original.reservationId,
+            EditableField.TITLE,
+            "Hello",
+        )
+        val reparsed = reservation(flight().copy(title = "UA 881 changed"), "m2", "2026-10-01T00:00:00Z")
+        val result = Absorb.absorb(edited, listOf(reparsed), emptyList(), LocalDate.parse("2026-11-01"))
+
+        val row = result.reservations.single()
+        assertEquals("Hello", row.edits[EditableField.TITLE])
+        assertEquals("UA 881 changed", row.parsed.title)
+        assertEquals("Hello", row.effective().title)
+    }
+
+    @Test
+    fun `add manual from an unread mail marks that mail entered`() {
+        val mail = UnreadMail(
+            messageKey = "someone@example.com|m9",
+            subject = "Your booking",
+            senderDomain = "united.com",
+            receivedAt = Instant.parse("2026-09-01T00:00:00Z"),
+            link = "https://mail.google.com/mail/?authuser=someone@example.com#all/m9",
+        )
+        val result = Actions.addManual(Ledger(unread = listOf(mail)), flight(), tripId = null, unreadKey = mail.messageKey)
+
+        assertEquals(UnreadMail.State.ENTERED, result.unread.single().state)
+        val row = result.reservations.single()
+        assertEquals(Filing.INBOX, row.filing)
+        assertEquals(ParseConfidence.MANUAL, row.parsed.parseConfidence)
+        assertTrue(row.naturalKeys.any { it.startsWith("flight|") })
+    }
+}

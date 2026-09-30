@@ -1,0 +1,69 @@
+@file:UseSerializers(InstantSerializer::class)
+
+package ledger
+
+import java.time.Instant
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.UseSerializers
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+
+@Serializable
+enum class Filing { INBOX, FILED, BACKGROUND, NOT_MINE }
+
+@Serializable
+enum class EditableField { TITLE, TYPE, STATUS, START, END, FROM, TO, CONFIRMATION, PROVIDER }
+
+@Serializable
+enum class ChecklistItem { GETTING_THERE, GETTING_BACK, BEDS, CONNECTIONS, GETTING_AROUND }
+
+@Serializable
+data class Mark(val kind: Kind, val note: String? = null) {
+    @Serializable
+    enum class Kind { NOT_NEEDED, HANDLED }
+}
+
+@Serializable
+data class CustomItem(val id: String, val label: String, val done: Boolean = false)
+
+@Serializable
+data class UnreadMail(
+    val messageKey: String,
+    val subject: String,
+    val senderDomain: String?,
+    val receivedAt: Instant,
+    val link: String,
+    val state: State = State.NEW,
+) {
+    @Serializable
+    enum class State { NEW, DISMISSED, ENTERED }
+}
+
+@Serializable
+data class Settings(val homePlaces: List<String> = emptyList())
+
+@Serializable
+data class Ledger(
+    val version: Int = 1,
+    val settings: Settings = Settings(),
+    val trips: List<Trip> = emptyList(),
+    val reservations: List<Reservation> = emptyList(),
+    val unread: List<UnreadMail> = emptyList(),
+    val ignoredSenders: Set<String> = emptySet(),
+    /** "idA|idB", ids sorted. */
+    val keptApart: Set<String> = emptySet(),
+)
+
+fun keptApartKey(a: String, b: String): String = if (a <= b) "$a|$b" else "$b|$a"
+
+object LedgerCodec {
+    private val json = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+        prettyPrint = true
+    }
+
+    fun encode(ledger: Ledger): String = json.encodeToString(ledger)
+
+    fun decode(text: String): Ledger = json.decodeFromString(text)
+}

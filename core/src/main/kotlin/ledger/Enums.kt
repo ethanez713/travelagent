@@ -1,5 +1,7 @@
 package ledger
 
+import kotlinx.serialization.Serializable
+
 /** Every enum here is closed and its wire form is the value written into a sheet cell. */
 interface WireEnum {
     val wire: String
@@ -9,36 +11,45 @@ private inline fun <reified E> parse(wire: String, values: Array<E>): E where E 
     values.firstOrNull { it.wire == wire }
         ?: throw IllegalArgumentException("not a ${E::class.simpleName}: '$wire'")
 
+@Serializable
 enum class ReservationType(override val wire: String) : WireEnum {
     FLIGHT("flight"), LODGING("lodging"), RAIL("rail"), BUS("bus"), CAR("car"),
     FERRY("ferry"), EVENT("event"), DINING("dining"), ACTIVITY("activity"), OTHER("other");
 
     val isTravel: Boolean get() = this in TRAVEL
 
+    /** A leg moves the traveler. A car rental is travel, and it is not a leg. */
+    val isLeg: Boolean get() = this in LEG
+
     companion object {
         val TRAVEL = setOf(FLIGHT, RAIL, BUS, CAR, FERRY)
+        val LEG = setOf(FLIGHT, RAIL, BUS, FERRY)
         fun of(wire: String) = parse(wire, entries.toTypedArray())
     }
 }
 
+@Serializable
 enum class BookingStatus(override val wire: String) : WireEnum {
     CONFIRMED("confirmed"), HELD("held"), CANCELLED("cancelled");
 
     companion object { fun of(wire: String) = parse(wire, entries.toTypedArray()) }
 }
 
+@Serializable
 enum class ParseConfidence(override val wire: String) : WireEnum {
     CONFIRMED("confirmed"), REVIEW("review"), UNPARSED("unparsed"), MANUAL("manual");
 
     companion object { fun of(wire: String) = parse(wire, entries.toTypedArray()) }
 }
 
+@Serializable
 enum class TriageState(override val wire: String) : WireEnum {
     UNTRIAGED("untriaged"), ACCEPTED("accepted"), REJECTED("rejected");
 
     companion object { fun of(wire: String) = parse(wire, entries.toTypedArray()) }
 }
 
+@Serializable
 enum class Precision(override val wire: String) : WireEnum {
     DATE("date"), DATETIME("datetime");
 
@@ -74,7 +85,7 @@ enum class ProviderKind(override val wire: String) : WireEnum {
     companion object { fun of(wire: String) = parse(wire, entries.toTypedArray()) }
 }
 
-/** Why two or more rows might be one booking, and a human has to say (DATA-MODEL.md §6). */
+/** Why two or more rows might be one booking, and a human has to say. */
 enum class MergeReason(override val wire: String) : WireEnum {
     /** One parse's keys reached several existing rows at once. */
     AMBIGUOUS_KEYS("ambiguous_keys"),

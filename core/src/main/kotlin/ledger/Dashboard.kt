@@ -1,0 +1,151 @@
+package ledger
+
+import java.time.Instant
+import java.time.LocalDate
+
+data class TripView(
+    val trip: Trip,
+    val suggested: Boolean,
+    val start: LocalDate?,
+    val end: LocalDate?,
+    val members: List<Reservation>,
+    val background: List<Reservation>,
+    val checklist: TripChecklist,
+    val done: Int,
+    val total: Int,
+    val firstMissing: ItemResult?,
+)
+
+sealed class InboxItem {
+    data class File(
+        val reservation: Reservation,
+        val proposed: Trip?,
+        val proposedIsSuggested: Boolean,
+    ) : InboxItem()
+
+    data class Change(
+        val candidate: MergeCandidate,
+        val older: Reservation,
+        val newer: Reservation,
+    ) : InboxItem()
+}
+
+data class Dashboard(
+    val upcoming: List<TripView>,
+    val past: List<TripView>,
+    val inbox: List<InboxItem>,
+    val unreadCount: Int,
+) {
+    companion object {
+        fun of(ledger: Ledger, today: LocalDate, places: PlaceDirectory): Dashboard {
+            val cities = Cities(places, ledger.settings.homePlaces)
+            val real = ledger.trips.map { trip ->
+                val members = ledger.reservations.filter { it.tripId == trip.id && it.filing == Filing.FILED }
+                view(trip, members, cities, ledger, trip.suggested)
+            }
+            val inboxTravel = ledger.reservations.filter { r ->
+                val effective = r.effective()
+                r.filing == Filing.INBOX && r.supersededBy == null &&
+                    effective.bookingStatus != BookingStatus.CANCELLED &&
+                    (effective.type.isTravel || effective.type == ReservationType.LODGING)
+            }
+            val proposed = inboxTravel.associateWith { Planner.propose(it, ledger.trips, ledger, cities) }
+            val unproposed = inboxTravel.filter { proposed[it] == null }
+            val taken = ledger.trips.map { it.name }.toSet()
+            val suggestions = Planner.suggest(unproposed, cities, taken)
+            val suggestionOf = suggestions.flatMap { suggestion ->
+                suggestion.members.map { it.reservationId to suggestion }
+            }.toMap()
+            val suggestedViews = suggestions.map { suggestion ->
+                view(suggestion.trip, suggestion.members, cities, ledger, suggested = true)
+            }
+            val cutoff = today.minusDays(7)
+            val (past, upcoming) = (real + suggestedViews).partition { isPast(it, cutoff) }
+            val files = inboxTravel.map { reservation ->
+                val trip = proposed[reservation]
+                if (trip != null) InboxItem.File(reservation, trip, trip.suggested)
+                else {
+                    val suggestion = suggestionOf[reservation.reservationId]
+                    InboxItem.File(reservation, suggestion?.trip, suggestion != null)
+                }
+            }
+            return Dashboard(
+                upcoming = upcoming.sortedWith(compareBy<TripView, LocalDate?>(nullsLast()) { it.start }.thenBy { it.trip.id }),
+                past = past.sortedWith(compareByDescending<TripView, LocalDate?>(nullsLast()) { it.end }.thenByDescending { it.start }),
+                inbox = files + changes(ledger),
+                unreadCount = ledger.unread.count { it.state == UnreadMail.State.NEW },
+            )
+        }
+
+        private fun isPast(view: TripView, cutoff: LocalDate): Boolean {
+            val end = view.end
+            if (end != null) return end < cutoff
+            val latest = view.members.mapNotNull { it.effective().dateSpan?.endInclusive }.maxOrNull() ?: return false
+            return latest < cutoff
+        }
+
+        private fun view(
+            trip: Trip,
+            members: List<Reservation>,
+            cities: Cities,
+            ledger: Ledger,
+            suggested: Boolean,
+        ): TripView {
+            val span = TripDates.of(trip, members, cities)
+            val checklist = Checklist.evaluate(trip, members, cities)
+            val done = checklist.items.count {
+                it.state == ItemResult.State.DONE ||
+                    it.state == ItemResult.State.NOT_NEEDED ||
+                    it.state == ItemResult.State.HANDLED
+            }
+            return TripView(
+                trip = trip,
+                suggested = suggested,
+                start = span.start,
+                end = span.end,
+                members = members,
+                background = backgroundIn(ledger, span),
+                checklist = checklist,
+                done = done,
+                total = checklist.items.size,
+                firstMissing = checklist.items.firstOrNull { it.state == ItemResult.State.MISSING },
+            )
+        }
+
+        private fun backgroundIn(ledger: Ledger, span: TripDates.Span): List<Reservation> {
+            val start = span.start ?: return emptyList()
+            val end = span.end ?: return emptyList()
+            return ledger.reservations.filter { r ->
+                if (r.filing != Filing.BACKGROUND || r.supersededBy != null) return@filter false
+                val dates = r.effective().dateSpan ?: return@filter false
+                dates.start >= start && dates.endInclusive <= end
+            }
+        }
+
+        private fun changes(ledger: Ledger): List<InboxItem.Change> {
+            val pool = ledger.reservations.filter {
+                it.supersededBy == null && (it.filing == Filing.FILED || it.filing == Filing.INBOX)
+            }
+            val byId = pool.associateBy { it.reservationId }
+            val seen = mutableSetOf<Pair<String, String>>()
+            val found = mutableListOf<InboxItem.Change>()
+            for (signal in pool) {
+                val others = pool.filter { it.reservationId != signal.reservationId }
+                for (candidate in SoftMatch.candidates(signal, others)) {
+                    val ids = candidate.reservationIds
+                    if (ids.size < 2) continue
+                    val key = ids.sorted().let { it[0] to it[1] }
+                    if (!seen.add(key)) continue
+                    if (keptApartKey(key.first, key.second) in ledger.keptApart) continue
+                    val rows = ids.mapNotNull { byId[it] }
+                    if (rows.size < 2) continue
+                    val ordered = rows.sortedWith(
+                        compareBy({ it.origin?.receivedAt ?: Instant.EPOCH }, { it.reservationId }),
+                    )
+                    found += InboxItem.Change(candidate, ordered[0], ordered[1])
+                }
+            }
+            return found
+        }
+    }
+}

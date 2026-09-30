@@ -1,0 +1,132 @@
+package ledger
+
+import java.time.LocalDate
+import java.util.Locale
+
+object Actions {
+    fun createTrip(
+        ledger: Ledger,
+        name: String,
+        start: LocalDate? = null,
+        end: LocalDate? = null,
+        destination: String? = null,
+    ): Ledger = ledger.copy(trips = ledger.trips + Trip(name, start, end, destination = destination))
+
+    fun updateTrip(ledger: Ledger, trip: Trip): Ledger =
+        ledger.copy(trips = ledger.trips.map { if (it.id == trip.id) trip else it })
+
+    fun deleteTrip(ledger: Ledger, tripId: String): Ledger = ledger.copy(
+        trips = ledger.trips.filter { it.id != tripId },
+        reservations = ledger.reservations.map { r ->
+            if (r.tripId != tripId) r
+            else if (r.filing == Filing.FILED) r.copy(tripId = null, filing = Filing.INBOX)
+            else r.copy(tripId = null)
+        },
+    )
+
+    fun file(ledger: Ledger, resId: String, tripId: String): Ledger =
+        ledger.copy(reservations = ledger.reservations.map { r ->
+            if (r.reservationId == resId) r.copy(tripId = tripId, filing = Filing.FILED) else r
+        })
+
+    fun fileAsNewTrip(ledger: Ledger, resIds: List<String>, name: String): Ledger {
+        val ids = resIds.toSet()
+        val chosen = ledger.reservations.filter { it.reservationId in ids }
+        val start = chosen.mapNotNull { it.effective().dateSpan?.start }.minOrNull()
+        val end = chosen.mapNotNull { it.effective().dateSpan?.endInclusive }.maxOrNull()
+        val created = Trip(name, start, end)
+        return ledger.copy(
+            trips = ledger.trips + created,
+            reservations = ledger.reservations.map { r ->
+                if (r.reservationId in ids) r.copy(tripId = created.id, filing = Filing.FILED) else r
+            },
+        )
+    }
+
+    fun acceptSuggestion(ledger: Ledger, suggestion: TripClusterer.Suggestion): Ledger {
+        val trip = suggestion.trip.copy(suggested = false)
+        val ids = suggestion.members.map { it.reservationId }.toSet()
+        return ledger.copy(
+            trips = ledger.trips + trip,
+            reservations = ledger.reservations.map { r ->
+                if (r.reservationId in ids) r.copy(tripId = trip.id, filing = Filing.FILED) else r
+            },
+        )
+    }
+
+    fun notMine(ledger: Ledger, resId: String): Ledger =
+        ledger.copy(reservations = ledger.reservations.map { r ->
+            if (r.reservationId == resId) r.copy(filing = Filing.NOT_MINE, tripId = null) else r
+        })
+
+    fun replace(ledger: Ledger, olderId: String, newerId: String): Ledger {
+        val older = ledger.reservations.find { it.reservationId == olderId }
+        return ledger.copy(reservations = ledger.reservations.map { r ->
+            when (r.reservationId) {
+                olderId -> r.copy(supersededBy = newerId)
+                newerId -> if (older?.filing == Filing.FILED && r.filing != Filing.FILED) {
+                    r.copy(tripId = older.tripId, filing = Filing.FILED)
+                } else r
+                else -> r
+            }
+        })
+    }
+
+    fun keepApart(ledger: Ledger, a: String, b: String): Ledger =
+        ledger.copy(keptApart = ledger.keptApart + keptApartKey(a, b))
+
+    fun mark(ledger: Ledger, tripId: String, item: ChecklistItem, mark: Mark?): Ledger =
+        ledger.copy(trips = ledger.trips.map { trip ->
+            if (trip.id != tripId) trip
+            else trip.copy(marks = if (mark == null) trip.marks - item else trip.marks + (item to mark))
+        })
+
+    fun addCustomItem(ledger: Ledger, tripId: String, label: String): Ledger =
+        ledger.copy(trips = ledger.trips.map { trip ->
+            if (trip.id != tripId) trip
+            else trip.copy(customItems = trip.customItems + CustomItem("item_${Ulid.next()}", label))
+        })
+
+    fun setCustomItem(ledger: Ledger, tripId: String, itemId: String, done: Boolean): Ledger =
+        ledger.copy(trips = ledger.trips.map { trip ->
+            if (trip.id != tripId) trip
+            else trip.copy(customItems = trip.customItems.map { if (it.id == itemId) it.copy(done = done) else it })
+        })
+
+    fun edit(ledger: Ledger, resId: String, field: EditableField, value: String?): Ledger =
+        ledger.copy(reservations = ledger.reservations.map { r ->
+            if (r.reservationId != resId) r
+            else r.copy(edits = if (value == null) r.edits - field else r.edits + (field to value))
+        })
+
+    fun addManual(
+        ledger: Ledger,
+        parsed: ParsedReservation,
+        tripId: String? = null,
+        unreadKey: String? = null,
+    ): Ledger {
+        val manual = parsed.copy(parseConfidence = ParseConfidence.MANUAL)
+        val seeded = Reservation.of(manual, origin = null)
+        val keys = NaturalKey.of(seeded.parsed).ifEmpty { listOf("manual|${seeded.reservationId}") }
+        val row = seeded.copy(
+            naturalKeys = keys,
+            tripId = tripId,
+            filing = if (tripId == null) Filing.INBOX else Filing.FILED,
+        )
+        val unread = if (unreadKey == null) ledger.unread else ledger.unread.map {
+            if (it.messageKey == unreadKey) it.copy(state = UnreadMail.State.ENTERED) else it
+        }
+        return ledger.copy(reservations = ledger.reservations + row, unread = unread)
+    }
+
+    fun dismissUnread(ledger: Ledger, messageKey: String): Ledger =
+        ledger.copy(unread = ledger.unread.map {
+            if (it.messageKey == messageKey) it.copy(state = UnreadMail.State.DISMISSED) else it
+        })
+
+    fun ignoreSender(ledger: Ledger, senderDomain: String): Ledger =
+        ledger.copy(ignoredSenders = ledger.ignoredSenders + senderDomain.trim().lowercase(Locale.ROOT))
+
+    fun setHome(ledger: Ledger, homePlaces: List<String>): Ledger =
+        ledger.copy(settings = ledger.settings.copy(homePlaces = homePlaces))
+}

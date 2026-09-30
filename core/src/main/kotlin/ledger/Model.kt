@@ -1,17 +1,26 @@
+@file:UseSerializers(
+    LocalDateSerializer::class,
+    LocalDateTimeSerializer::class,
+    InstantSerializer::class,
+)
+
 package ledger
 
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.UseSerializers
 
 /**
  * A wall time and how precisely it is known. Lodging check-in is a date; a departure is a
  * datetime, and the difference decides whether an overlap between two rows means anything.
  *
  * `timezone` is an IANA name or null. Phase 1 leaves it null for anything derived from an
- * ISO offset, because an offset cannot be turned back into a zone (SPEC.md §03 "Time").
+ * ISO offset, because an offset cannot be turned back into a zone.
  */
+@Serializable
 data class WallTime(
     val value: LocalDateTime,
     val precision: Precision,
@@ -46,6 +55,7 @@ data class WallTime(
 }
 
 /** What an extractor recovered from one message. Carries no identity of its own. */
+@Serializable
 data class ParsedReservation(
     val type: ReservationType,
     val bookingStatus: BookingStatus,
@@ -69,23 +79,25 @@ data class ParsedReservation(
 )
 
 /** Where a parsed reservation came from, so a wrong parse is one click from its email. */
+@Serializable
 data class MessageOrigin(
     val accountEmail: String,
     val messageId: String,
     val receivedAt: Instant,
-    /** The envelope sender's domain, which is what resolves the row's `provider_id` (§03). */
+    /** The envelope sender's domain, which is what resolves the row's `provider_id`. */
     val senderDomain: String? = null,
 ) {
     /**
      * The `authuser` form rather than `/mail/u/N/`, whose index depends on sign-in order and
-     * is not portable between devices (DATA-MODEL.md §2 `Reservations.source_link`).
+     * is not portable between devices.
      */
     val link: String get() = "https://mail.google.com/mail/?authuser=$accountEmail#all/$messageId"
 }
 
 /** One row of the `Reservations` tab. The tool owns every column. */
+@Serializable
 data class Reservation(
-    /** Opaque, minted once, immutable — never derived from content (SPEC.md §03). */
+    /** Opaque, minted once, immutable — never derived from content. */
     val reservationId: String,
     /** Every dedup key this row answers to. App-owned and additive: a match unions, never replaces. */
     val naturalKeys: List<String>,
@@ -97,8 +109,12 @@ data class Reservation(
     val fromPlaceId: String? = null,
     val toPlaceId: String? = null,
     val tripName: String? = null,
-    /** Whether *you* have seen this row. Orthogonal to how it was derived (SPEC.md §04). */
+    /** Whether *you* have seen this row. Orthogonal to how it was derived. */
     val triageState: TriageState = TriageState.UNTRIAGED,
+    val tripId: String? = null,
+    val filing: Filing = Filing.INBOX,
+    val edits: Map<EditableField, String> = emptyMap(),
+    val supersededBy: String? = null,
 ) {
     val type get() = parsed.type
     val bookingStatus get() = parsed.bookingStatus
@@ -111,6 +127,14 @@ data class Reservation(
         val from = start?.date ?: end?.date ?: return null
         val to = end?.date ?: start?.date ?: return null
         return if (to < from) to..from else from..to
+    }
+
+    /** Parsed fields with [edits] laid over them. An edit that does not parse is skipped. */
+    fun effective(): Reservation {
+        if (edits.isEmpty()) return this
+        var next = parsed
+        for ((field, value) in edits) next = applyEdit(next, field, value)
+        return copy(parsed = next)
     }
 
     /** A stub is the scorer's opinion, not a fact, and only until you rule on it. */
@@ -149,7 +173,7 @@ data class Reservation(
         /**
          * A wall time with no zone is the one value a reader misreads, and a vendor that states
          * an ISO offset has told us nothing recoverable — an offset cannot be turned back into a
-         * zone (SPEC.md §03 "Time"). The place it happens at can, so the directory fills it.
+         * zone. The place it happens at can, so the directory fills it.
          *
          * A flight's two ends are in different zones, so each end takes its own place and falls
          * back to the other only when there is one place in play, which is what lodging has.
@@ -165,10 +189,10 @@ data class Reservation(
 
         /**
          * A message that scored as travel and yielded nothing still becomes a row, so the queue
-         * lives in the ledger where anything that can read it can count it (SPEC.md §04).
+         * lives in the ledger where anything that can read it can count it.
          *
          * It carries no dates on purpose. A stub's only date is when the mail arrived, and
-         * scoring that against a trip window files a flight booked in March under March (§05).
+         * scoring that against a trip window files a flight booked in March under March.
          */
         fun stub(
             origin: MessageOrigin,
@@ -190,7 +214,8 @@ data class Reservation(
     }
 }
 
-/** One row of the Phase 1 `Trips` tab. The human owns every column. */
+/** One row of the Phase 1 `Trips` tab. The human owns every column. `startDate`/`endDate` are the planned dates. */
+@Serializable
 data class Trip(
     val name: String,
     val startDate: LocalDate?,
@@ -199,6 +224,10 @@ data class Trip(
     val notes: String? = null,
     /** Proposed by [TripClusterer] rather than read from a `Trips` row; never written back. */
     val suggested: Boolean = false,
+    val id: String = Ulid.tripId(),
+    val destination: String? = null,
+    val marks: Map<ChecklistItem, Mark> = emptyMap(),
+    val customItems: List<CustomItem> = emptyList(),
 ) {
     val span: ClosedRange<LocalDate>? get() {
         val from = startDate ?: return null
@@ -206,3 +235,19 @@ data class Trip(
         return if (to < from) to..from else from..to
     }
 }
+
+private fun applyEdit(parsed: ParsedReservation, field: EditableField, value: String): ParsedReservation =
+    when (field) {
+        EditableField.TITLE -> parsed.copy(title = value)
+        EditableField.TYPE -> enumOrNull<ReservationType>(value)?.let { parsed.copy(type = it) } ?: parsed
+        EditableField.STATUS -> enumOrNull<BookingStatus>(value)?.let { parsed.copy(bookingStatus = it) } ?: parsed
+        EditableField.START -> WallTime.parse(value, parsed.start?.timezone)?.let { parsed.copy(start = it) } ?: parsed
+        EditableField.END -> WallTime.parse(value, parsed.end?.timezone)?.let { parsed.copy(end = it) } ?: parsed
+        EditableField.FROM -> parsed.copy(fromName = value)
+        EditableField.TO -> parsed.copy(toName = value)
+        EditableField.CONFIRMATION -> parsed.copy(confirmation = value)
+        EditableField.PROVIDER -> parsed.copy(provider = value)
+    }
+
+private inline fun <reified T : Enum<T>> enumOrNull(name: String): T? =
+    runCatching { enumValueOf<T>(name) }.getOrNull()

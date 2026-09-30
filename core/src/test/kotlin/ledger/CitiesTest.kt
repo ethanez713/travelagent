@@ -1,0 +1,39 @@
+package ledger
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class CitiesTest {
+    private val cities = Cities(PlaceDirectory.airports, listOf("Chicago"))
+
+    @Test
+    fun `chicago codes and names are home`() {
+        assertTrue(cities.isHome("Chicago O'Hare (ORD)"))
+        assertTrue(cities.isHome("MDW"))
+        assertTrue(cities.isHome("Chicago, IL"))
+        assertTrue(cities.isHome("CHI"))
+    }
+
+    @Test
+    fun `a station name keeps the city ahead of the comma and dash`() {
+        assertEquals("new york", cities.cityOf("New York, NY - Moynihan Train Hall"))
+    }
+
+    @Test
+    fun `an airport outside the metro table uses its city up to the slash`() {
+        assertEquals("portland", cities.cityOf("Portland (PDX)"))
+    }
+
+    @Test
+    fun `an unknown bare code is not a city`() {
+        assertNull(cities.cityOf("XQZ"))
+    }
+
+    @Test
+    fun `an airport name without a code uses the table city`() {
+        assertEquals("denver", cities.cityOf("Denver International Airport"))
+        assertEquals("chicago", cities.cityOf("Chicago Midway International Airport"))
+    }
+}

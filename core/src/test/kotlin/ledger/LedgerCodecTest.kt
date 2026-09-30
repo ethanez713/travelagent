@@ -1,0 +1,76 @@
+package ledger
+
+import java.time.Instant
+import java.time.LocalDateTime
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+class LedgerCodecTest {
+    @Test
+    fun `a ledger with every field populated round trips equal`() {
+        val planned = trip(name = "Portland", start = "2026-11-21", end = "2026-11-29").copy(
+            id = "trip_fixed",
+            destination = "Portland",
+            notes = "train week",
+            travelHandled = true,
+            marks = mapOf(ChecklistItem.GETTING_AROUND to Mark(Mark.Kind.NOT_NEEDED, "walking")),
+            customItems = listOf(CustomItem("c1", "passport", done = true)),
+        )
+        val row = reservation(
+            flight().copy(
+                end = WallTime.dateTime(LocalDateTime.parse("2026-11-04T15:00"), "Asia/Tokyo"),
+                travelers = listOf("Jane"),
+                externalId = "uid-1",
+                parseConfidence = ParseConfidence.REVIEW,
+            ),
+            "m1",
+            "2026-09-01T00:00:00Z",
+        ).copy(
+            tripId = planned.id,
+            filing = Filing.FILED,
+            edits = mapOf(EditableField.TITLE to "Hello", EditableField.CONFIRMATION to "ZZZ"),
+            tripName = "Portland",
+            triageState = TriageState.ACCEPTED,
+        )
+        val ledger = Ledger(
+            settings = Settings(homePlaces = listOf("Chicago", "ORD")),
+            trips = listOf(planned),
+            reservations = listOf(row),
+            unread = listOf(
+                UnreadMail(
+                    messageKey = "someone@example.com|m9",
+                    subject = "Check in",
+                    senderDomain = "united.com",
+                    receivedAt = Instant.parse("2026-09-02T03:04:05Z"),
+                    link = "https://mail.google.com/mail/?authuser=someone@example.com#all/m9",
+                    state = UnreadMail.State.DISMISSED,
+                ),
+            ),
+            ignoredSenders = setOf("spam.example"),
+            keptApart = setOf(keptApartKey(row.reservationId, "reservation_other")),
+        )
+
+        assertEquals(ledger, LedgerCodec.decode(LedgerCodec.encode(ledger)))
+    }
+
+    @Test
+    fun `json with an unknown key decodes`() {
+        val encoded = LedgerCodec.encode(Ledger(settings = Settings(homePlaces = listOf("Chicago"))))
+        val withUnknown = encoded.replaceFirst("{", "{\n  \"future\": true,")
+        assertEquals(
+            Ledger(settings = Settings(homePlaces = listOf("Chicago"))),
+            LedgerCodec.decode(withUnknown),
+        )
+    }
+
+    @Test
+    fun `effective applies a start edit and ignores a garbage one`() {
+        val row = reservation(flight())
+        val moved = row.copy(edits = mapOf(EditableField.START to "2026-12-01T09:30"))
+        assertEquals(LocalDateTime.parse("2026-12-01T09:30"), moved.effective().start?.value)
+        assertEquals(row.parsed, moved.parsed)
+
+        val garbage = row.copy(edits = mapOf(EditableField.START to "not-a-date"))
+        assertEquals(row.start, garbage.effective().start)
+    }
+}
