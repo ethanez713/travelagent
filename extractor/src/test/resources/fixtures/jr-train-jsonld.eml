@@ -1,0 +1,27 @@
+From: JR Central <noreply@jr-central.co.jp>
+To: someone@example.com
+Subject: Shinkansen booking JR-77Q
+Date: Fri, 11 Sep 2026 02:00:00 +0900
+Message-ID: <jr-77q@jr-central.co.jp>
+MIME-Version: 1.0
+Content-Type: text/html; charset="utf-8"
+
+<html><head>
+<script type="application/ld+json">
+{
+  "@context": "http://schema.org",
+  "@type": "TrainReservation",
+  "reservationNumber": "JR-77Q",
+  "reservationFor": {
+    "@type": "TrainTrip",
+    "trainNumber": "21",
+    "trainName": "Nozomi",
+    "provider": { "@type": "Organization", "name": "JR Central" },
+    "departureStation": { "@type": "TrainStation", "name": "Tokyo" },
+    "departureTime": "2026-11-06T09:00:00+09:00",
+    "arrivalStation": { "@type": "TrainStation", "name": "Kyoto" },
+    "arrivalTime": "2026-11-06T11:15:00+09:00"
+  }
+}
+</script>
+</head><body>Booked.</body></html>

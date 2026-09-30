@@ -1,0 +1,16 @@
+.secrets
+.env*
+*secret*.json
+token.json
+
+*.eml
+*.mbox
+!extractor/src/test/resources/fixtures/*.eml
+corpus/
+data/
+
+build/
+.gradle/
+.kotlin/
+local.properties
+__pycache__/

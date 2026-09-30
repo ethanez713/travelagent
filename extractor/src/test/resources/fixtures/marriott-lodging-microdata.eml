@@ -1,0 +1,30 @@
+From: Marriott Bonvoy <reservations@e.marriott.com>
+To: someone@example.com
+Subject: Reservation confirmed at Tokyo Marriott Hotel
+Date: Tue, 8 Sep 2026 03:22:41 +0000
+Message-ID: <mar-h99@e.marriott.com>
+MIME-Version: 1.0
+Content-Type: text/html; charset="utf-8"
+Content-Transfer-Encoding: quoted-printable
+
+<html><body>
+<div itemscope itemtype=3D"http://schema.org/LodgingReservation">
+  <meta itemprop=3D"reservationNumber" content=3D"H99XY"/>
+  <link itemprop=3D"reservationStatus" href=3D"http://schema.org/Reservation=
+Confirmed"/>
+  <div itemprop=3D"underName" itemscope itemtype=3D"http://schema.org/Person=
+">
+    <meta itemprop=3D"name" content=3D"Jane Doe"/>
+  </div>
+  <div itemprop=3D"reservationFor" itemscope itemtype=3D"http://schema.org/L=
+odgingBusiness">
+    <meta itemprop=3D"name" content=3D"Tokyo Marriott Hotel"/>
+    <div itemprop=3D"address" itemscope itemtype=3D"http://schema.org/Postal=
+Address">
+      <meta itemprop=3D"addressLocality" content=3D"Tokyo"/>
+    </div>
+  </div>
+  <meta itemprop=3D"checkinTime" content=3D"2026-11-04"/>
+  <meta itemprop=3D"checkoutTime" content=3D"2026-11-09"/>
+</div>
+</body></html>

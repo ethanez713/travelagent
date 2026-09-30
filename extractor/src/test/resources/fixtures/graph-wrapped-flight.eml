@@ -1,0 +1,30 @@
+From: Some Agency <mail@agency.example>
+To: someone@example.com
+Subject: Trip confirmation
+Date: Sat, 12 Sep 2026 12:00:00 +0000
+Message-ID: <agency-1@agency.example>
+MIME-Version: 1.0
+Content-Type: text/html; charset="utf-8"
+
+<html><head>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    { "@type": "Organization", "name": "Some Agency" },
+    {
+      "@type": ["FlightReservation"],
+      "reservationNumber": "ZZ9",
+      "reservationFor": {
+        "@type": "Flight",
+        "flightNumber": "NH 106",
+        "airline": { "@type": "Airline", "name": "ANA", "iataCode": "NH" },
+        "departureAirport": { "@type": "Airport", "iataCode": "HND" },
+        "departureTime": "2026-11-14T22:05:00+09:00",
+        "arrivalAirport": { "@type": "Airport", "iataCode": "LAX" }
+      }
+    }
+  ]
+}
+</script>
+</head><body>ok</body></html>

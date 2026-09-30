@@ -1,0 +1,30 @@
+From: United Airlines <no-reply@united.test>
+To: someone@example.com
+Subject: Your flight confirmation
+Date: Fri, 20 Feb 2026 12:00:00 +0000
+Message-ID: <ua-repeat@united.test>
+MIME-Version: 1.0
+Content-Type: text/html; charset="utf-8"
+
+<html><body>
+<div itemscope itemtype="http://schema.org/FlightReservation">
+  <div itemprop="reservationFor" itemscope itemtype="http://schema.org/Flight">
+    <div itemprop="airline" itemscope itemtype="http://schema.org/Airline">
+      <meta itemprop="name" content="United"/>
+      <meta itemprop="iataCode" content="UA"/>
+    </div>
+    <div itemprop="departureAirport" itemscope itemtype="http://schema.org/Airport">
+      <meta itemprop="iataCode" content="MDW"/>
+    </div>
+    <meta itemprop="flightNumber" content="3603"/>
+    <meta itemprop="departureTime" content="2026-03-05T17:40:00-05:00"/>
+    <meta itemprop="arrivalTime" content="2026-03-05T21:50:00-06:00"/>
+    <div itemprop="arrivalAirport" itemscope itemtype="http://schema.org/Airport">
+      <meta itemprop="iataCode" content="EZE"/>
+    </div>
+  </div>
+  <meta itemprop="reservationStatus" content="http://schema.org/ReservationConfirmed"/>
+  <meta itemprop="reservationNumber" content="F6K3LV"/>
+  <span itemprop="reservationNumber">F6K3LV</span>
+</div>
+</body></html>

@@ -1,0 +1,44 @@
+From: Air Example <itinerary@airexample.test>
+To: someone@example.com
+Subject: Your boarding pass - QQ7788
+Date: Tue, 15 Sep 2026 11:00:00 +0000
+Message-ID: <axe-qq7788@airexample.test>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="mix1"
+
+--mix1
+Content-Type: text/html; charset="utf-8"
+
+<html><head>
+<script type="application/ld+json">
+{
+  "@context": "http://schema.org",
+  "@type": "FlightReservation",
+  "reservationNumber": "QQ7788",
+  "reservationFor": {
+    "@type": "Flight",
+    "flightNumber": "412",
+    "airline": { "@type": "Airline", "name": "Air Example", "iataCode": "QQ" },
+    "departureAirport": { "@type": "Airport", "iataCode": "GEG" },
+    "departureTime": "2026-12-01T07:45:00-08:00",
+    "arrivalAirport": { "@type": "Airport", "iataCode": "DEN" }
+  }
+}
+</script>
+</head><body>Boarding pass attached.</body></html>
+
+--mix1
+Content-Type: application/pdf; name="boardingpass.pdf"
+Content-Disposition: attachment; filename="boardingpass.pdf"
+Content-Transfer-Encoding: base64
+
+JVBERi0xLjQgZmFrZSBib2FyZGluZyBwYXNz
+
+--mix1
+Content-Type: application/vnd.apple.pkpass; name="pass.pkpass"
+Content-Disposition: attachment; filename="pass.pkpass"
+Content-Transfer-Encoding: base64
+
+UEsDBBQAAAAIAA==
+
+--mix1--

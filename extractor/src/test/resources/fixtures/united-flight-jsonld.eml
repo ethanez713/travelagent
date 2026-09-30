@@ -1,0 +1,56 @@
+From: United Airlines <no-reply@united.com>
+To: someone@example.com
+Subject: Your itinerary confirmation - ABC123
+Date: Mon, 1 Sep 2026 10:04:11 -0700
+Message-ID: <ua-abc123@united.com>
+MIME-Version: 1.0
+Content-Type: multipart/alternative; boundary="b1"
+
+--b1
+Content-Type: text/plain; charset="utf-8"
+
+Confirmation ABC123. UA 881 SFO to NRT on 3 Nov 2026.
+
+--b1
+Content-Type: text/html; charset="utf-8"
+
+<html><head>
+<script type="application/ld+json">
+[
+  {
+    "@context": "http://schema.org",
+    "@type": "FlightReservation",
+    "reservationNumber": "ABC123",
+    "reservationStatus": "http://schema.org/ReservationConfirmed",
+    "underName": { "@type": "Person", "name": "Jane Doe" },
+    "reservationFor": {
+      "@type": "Flight",
+      "flightNumber": "881",
+      "airline": { "@type": "Airline", "name": "United Airlines", "iataCode": "UA" },
+      "departureAirport": { "@type": "Airport", "name": "San Francisco", "iataCode": "SFO" },
+      "departureTime": "2026-11-03T11:20:00-08:00",
+      "arrivalAirport": { "@type": "Airport", "name": "Tokyo Narita", "iataCode": "NRT" },
+      "arrivalTime": "2026-11-04T15:35:00+09:00"
+    }
+  },
+  {
+    "@context": "http://schema.org",
+    "@type": "FlightReservation",
+    "reservationNumber": "ABC123",
+    "reservationStatus": "http://schema.org/ReservationConfirmed",
+    "underName": { "@type": "Person", "name": "Jane Doe" },
+    "reservationFor": {
+      "@type": "Flight",
+      "flightNumber": "882",
+      "airline": { "@type": "Airline", "name": "United Airlines", "iataCode": "UA" },
+      "departureAirport": { "@type": "Airport", "name": "Tokyo Narita", "iataCode": "NRT" },
+      "departureTime": "2026-11-14T17:00:00+09:00",
+      "arrivalAirport": { "@type": "Airport", "name": "San Francisco", "iataCode": "SFO" },
+      "arrivalTime": "2026-11-14T09:55:00-08:00"
+    }
+  }
+]
+</script>
+</head><body><p>Thanks for flying United.</p></body></html>
+
+--b1--

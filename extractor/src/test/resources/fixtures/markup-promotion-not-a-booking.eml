@@ -1,0 +1,17 @@
+From: IHG One Rewards <no-reply@mc.ihg.com>
+To: someone@example.com
+Subject: Use Digital Checkout when you're ready
+Date: Fri, 17 Apr 2026 08:00:00 +0000
+Message-ID: <ihg-promo@mc.ihg.com>
+MIME-Version: 1.0
+Content-Type: text/html; charset="utf-8"
+
+<html><head>
+<script type="application/ld+json">
+{"@context":"http://schema.org","@type":"EmailMessage",
+ "potentialAction":{"@type":"ViewAction","url":"https://example.test/checkout"},
+ "publisher":{"@type":"Organization","name":"IHG"}}
+</script>
+</head><body>
+<p>Use Digital Checkout when your reservation is ending. No need to visit the front desk.</p>
+</body></html>

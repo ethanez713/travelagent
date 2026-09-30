@@ -1,0 +1,12 @@
+From: Deals <deals@travelmail.example>
+To: someone@example.com
+Subject: Your booking confirmation is waiting - fares from $199
+Date: Sun, 13 Sep 2026 06:00:00 +0000
+Message-ID: <deals-1@travelmail.example>
+MIME-Version: 1.0
+Content-Type: text/html; charset="utf-8"
+
+<html><body>
+<h1>Fares from $199</h1>
+<p>Confirmation number required at check-in. Book your itinerary today.</p>
+</body></html>

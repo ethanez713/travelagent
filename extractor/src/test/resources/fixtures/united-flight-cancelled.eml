@@ -1,0 +1,27 @@
+From: United Airlines <no-reply@united.com>
+To: someone@example.com
+Subject: Your flight has been cancelled - ABC123
+Date: Wed, 7 Oct 2026 08:12:00 -0700
+Message-ID: <ua-abc123-cancel@united.com>
+MIME-Version: 1.0
+Content-Type: text/html; charset="utf-8"
+
+<html><head>
+<script type="application/ld+json">
+{
+  "@context": "http://schema.org",
+  "@type": "FlightReservation",
+  "reservationNumber": "ABC123",
+  "reservationStatus": "http://schema.org/ReservationCancelled",
+  "reservationFor": {
+    "@type": "Flight",
+    "flightNumber": "UA881",
+    "airline": { "@type": "Airline", "name": "United Airlines", "iataCode": "UA" },
+    "departureAirport": { "@type": "Airport", "name": "San Francisco", "iataCode": "SFO" },
+    "departureTime": "2026-11-03T11:20:00-08:00",
+    "arrivalAirport": { "@type": "Airport", "name": "Tokyo Narita", "iataCode": "NRT" },
+    "arrivalTime": "2026-11-04T15:35:00+09:00"
+  }
+}
+</script>
+</head><body>Cancelled.</body></html>

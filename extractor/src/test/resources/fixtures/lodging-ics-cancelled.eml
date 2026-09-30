@@ -1,0 +1,20 @@
+From: Stay Co <no-reply@stayco.test>
+To: someone@example.com
+Subject: Your stay has been cancelled
+Date: Tue, 21 Jul 2026 09:00:00 +0000
+Message-ID: <stayco-cancel@stayco.test>
+MIME-Version: 1.0
+Content-Type: text/calendar; charset="utf-8"; method=CANCEL
+
+BEGIN:VCALENDAR
+VERSION:2.0
+METHOD:CANCEL
+BEGIN:VEVENT
+UID:stayco-98765@stayco.test
+DTSTART;VALUE=DATE:20260901
+DTEND;VALUE=DATE:20260904
+SUMMARY:Hotel check-in - Stay Co Central
+LOCATION:Lisbon
+STATUS:CANCELLED
+END:VEVENT
+END:VCALENDAR

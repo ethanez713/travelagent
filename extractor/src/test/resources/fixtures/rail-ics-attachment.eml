@@ -1,0 +1,35 @@
+From: Amtrak <etickets@amtrak.test>
+To: someone@example.com
+Subject: Your eTicket
+Date: Mon, 20 Jul 2026 14:00:00 +0000
+Message-ID: <amtrak-ics@amtrak.test>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="m1"
+
+--m1
+Content-Type: text/plain; charset="utf-8"
+
+Your eTicket is attached.
+
+--m1
+Content-Type: application/ics; name="itinerary.ics"
+Content-Disposition: attachment; filename="itinerary.ics"
+Content-Transfer-Encoding: 7bit
+
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Amtrak//EN
+BEGIN:VEVENT
+UID:amtrak-2026-08-21-NE172@amtrak.com
+DTSTAMP:20260720T140000Z
+DTSTART;TZID=America/New_York:20260821T091500
+DTEND;TZID=America/New_York:20260821T124500
+SUMMARY:Train NE 172 Chicago IL to New York Penn
+LOCATION:Chicago Union Station
+DESCRIPTION:Northeast Regional. Confirmation: 7A2B9C\nPlatform announced 20 m
+ inutes before departure\, please arrive early.
+STATUS:CONFIRMED
+END:VEVENT
+END:VCALENDAR
+
+--m1--
