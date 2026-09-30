@@ -39,12 +39,22 @@ object SoftMatch {
         val reference = signal.parsed.reference ?: return null
         if (row.parsed.reference != reference) return null
         if (row.type != signal.type || row.providerId != signal.providerId) return null
+        // An outbound and its return share one reference and head opposite ways, each in its own
+        // email; a change of booking keeps where you were going.
+        if (headElsewhere(signal, row)) return null
 
         return MergeCandidate(
             MergeReason.REBOOKING,
             listOf(row.reservationId, signal.reservationId),
             "${signal.title} looks like a change to ${row.title} — one reference, $reference",
         )
+    }
+
+    private fun headElsewhere(a: Reservation, b: Reservation): Boolean {
+        if (a.toPlaceId != null && b.toPlaceId != null) return a.toPlaceId != b.toPlaceId
+        val x = a.parsed.toName?.let(::slug) ?: return false
+        val y = b.parsed.toName?.let(::slug) ?: return false
+        return x != y
     }
 
     /**

@@ -19,17 +19,17 @@ class DashboardTest {
             "2026-08-01T00:00:00Z",
         ).copy(tripId = upcoming.id, filing = Filing.FILED)
         val older = reservation(
-            flight(number = "100", departure = "2026-10-02T09:00", confirmation = "PAST1",
-                from = "Chicago O'Hare (ORD)", to = "Denver (DEN)"),
+            flight(number = "100", departure = "2026-11-12T09:00", confirmation = "CHG1",
+                from = "Portland (PDX)", to = "Denver (DEN)"),
             "old",
             "2026-09-01T00:00:00Z",
-        ).copy(tripId = past.id, filing = Filing.FILED)
+        ).copy(tripId = upcoming.id, filing = Filing.FILED)
         val newer = reservation(
-            flight(number = "100", departure = "2026-10-03T09:00", confirmation = "PAST1",
-                from = "Chicago O'Hare (ORD)", to = "Denver (DEN)"),
+            flight(number = "100", departure = "2026-11-13T09:00", confirmation = "CHG1",
+                from = "Portland (PDX)", to = "Denver (DEN)"),
             "new",
             "2026-09-15T00:00:00Z",
-        ).copy(tripId = past.id, filing = Filing.FILED)
+        ).copy(tripId = upcoming.id, filing = Filing.FILED)
         val inbox = reservation(
             flight(number = "300", departure = "2026-11-15T08:00", confirmation = "IN1",
                 from = "Chicago O'Hare (ORD)", to = "Portland (PDX)"),

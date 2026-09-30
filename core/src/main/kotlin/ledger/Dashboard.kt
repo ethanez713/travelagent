@@ -72,7 +72,7 @@ data class Dashboard(
             return Dashboard(
                 upcoming = upcoming.sortedWith(compareBy<TripView, LocalDate?>(nullsLast()) { it.start }.thenBy { it.trip.id }),
                 past = past.sortedWith(compareByDescending<TripView, LocalDate?>(nullsLast()) { it.end }.thenByDescending { it.start }),
-                inbox = files + changes(ledger),
+                inbox = files + changes(ledger, cutoff),
                 unreadCount = ledger.unread.count { it.state == UnreadMail.State.NEW },
             )
         }
@@ -122,7 +122,8 @@ data class Dashboard(
             }
         }
 
-        private fun changes(ledger: Ledger): List<InboxItem.Change> {
+        /** A change between two bookings that are both over asks nothing of you: the past is read-only. */
+        private fun changes(ledger: Ledger, cutoff: LocalDate): List<InboxItem.Change> {
             val pool = ledger.reservations.filter {
                 it.supersededBy == null && (it.filing == Filing.FILED || it.filing == Filing.INBOX)
             }
@@ -139,6 +140,7 @@ data class Dashboard(
                     if (keptApartKey(key.first, key.second) in ledger.keptApart) continue
                     val rows = ids.mapNotNull { byId[it] }
                     if (rows.size < 2) continue
+                    if (rows.all { r -> r.effective().dateSpan?.endInclusive?.let { it < cutoff } == true }) continue
                     val ordered = rows.sortedWith(
                         compareBy({ it.origin?.receivedAt ?: Instant.EPOCH }, { it.reservationId }),
                     )

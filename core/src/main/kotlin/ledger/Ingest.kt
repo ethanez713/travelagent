@@ -113,16 +113,33 @@ object Ingest {
      *
      * A human's triage ruling is never overwritten — it is a ruling about the booking, not about
      * the message that happened to arrive last.
+     *
+     * The newer message wins each field it states, and a field it leaves blank keeps the older
+     * message's value: an Amtrak boarding notice names only the destination station, and
+     * letting it win outright erased the origin its confirmation stated.
      */
     private fun update(keeper: Reservation, signal: Reservation): Reservation {
-        val newer = signal.receivedAt >= keeper.receivedAt
+        val (fresh, stale) = if (signal.receivedAt >= keeper.receivedAt) signal to keeper else keeper to signal
         return keeper.copy(
             naturalKeys = (keeper.naturalKeys + signal.naturalKeys).distinct(),
-            parsed = if (newer) signal.parsed else keeper.parsed,
-            origin = if (newer) signal.origin else keeper.origin,
-            providerId = if (newer) signal.providerId else keeper.providerId,
+            parsed = fresh.parsed.filledFrom(stale.parsed),
+            origin = fresh.origin,
+            providerId = fresh.providerId ?: stale.providerId,
         )
     }
+
+    private fun ParsedReservation.filledFrom(older: ParsedReservation) = copy(
+        provider = provider ?: older.provider,
+        carrierCode = carrierCode ?: older.carrierCode,
+        serviceNumber = serviceNumber ?: older.serviceNumber,
+        confirmation = confirmation ?: older.confirmation,
+        start = start ?: older.start,
+        end = end ?: older.end,
+        fromName = fromName ?: older.fromName,
+        toName = toName ?: older.toName,
+        travelers = travelers.ifEmpty { older.travelers },
+        externalId = externalId ?: older.externalId,
+    )
 
     private val ORDER = compareBy<Reservation>(
         { it.start?.date }, { it.start?.render() }, { it.title }, { it.reservationId },

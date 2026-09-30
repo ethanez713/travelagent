@@ -13,8 +13,10 @@ import java.time.temporal.ChronoUnit
  * next cluster when that one departs from where it ended, within [maxTripDays] — the round trip
  * whose two flights have no lodging between them.
  *
- * With home known, a cluster opens on a leg leaving home and closes on a leg reaching home.
- * The gap rule does not apply between those legs, up to [maxTripDays].
+ * With home known, a cluster opens on the first leg that does not reach home — a leg whose
+ * origin went unparsed still takes you away — and closes on a leg reaching home. The gap rule
+ * does not apply between those legs, up to [maxTripDays]. The trip is named for the city it
+ * went to, not the airport it came back through.
  *
  * A cluster needs a travel or lodging reservation. Dining, events and activities alone are a
  * night out, not a trip.
@@ -49,7 +51,9 @@ object TripClusterer {
         return viable.map { members ->
             val start = members.minOf { it.dateSpan!!.start }
             val end = members.maxOf { it.dateSpan!!.endInclusive }
-            val name = uniqueName(start, destination(members, places), used)
+            val where = cities?.takeIf { it.home.isNotEmpty() }?.let { awayCity(members, it) }
+                ?: destination(members, places)
+            val name = uniqueName(start, where, used)
             Suggestion(Trip(name, start, end, suggested = true), members)
         }
     }
@@ -105,7 +109,7 @@ object TripClusterer {
     }
 
     private fun leavesHome(r: Reservation, cities: Cities): Boolean =
-        r.type.isLeg && cities.isHome(r.parsed.fromName) && !cities.isHome(r.parsed.toName)
+        r.type.isLeg && !cities.isHome(r.parsed.toName)
 
     private fun arrivesHome(r: Reservation, cities: Cities): Boolean =
         r.type.isLeg && cities.isHome(r.parsed.toName) && !cities.isHome(r.parsed.fromName)
@@ -162,6 +166,25 @@ object TripClusterer {
 
     private fun daysBetween(a: List<Reservation>, b: List<Reservation>): Long =
         ChronoUnit.DAYS.between(a.minOf { it.dateSpan!!.start }, b.maxOf { it.dateSpan!!.endInclusive })
+
+    /**
+     * The city the trip's legs reach most often, skipping home and same-day connections; ties go
+     * to the earliest. A trip whose only legs come home is named for where they left from.
+     */
+    private fun awayCity(members: List<Reservation>, cities: Cities): String? {
+        val legs = members.filter { it.type.isLeg }.sortedBy { it.dateSpan!!.start }
+        val reached = legs.filterIndexed { i, leg ->
+            val next = legs.getOrNull(i + 1)
+            val connects = next != null && next.start?.date == (leg.end ?: leg.start)?.date &&
+                cities.cityOf(next.parsed.fromName) == cities.cityOf(leg.parsed.toName)
+            !connects && !cities.isHome(leg.parsed.toName)
+        }.mapNotNull { cities.cityOf(it.parsed.toName) }
+        val counts = reached.groupingBy { it }.eachCount()
+        val city = reached.distinct().maxByOrNull { counts.getValue(it) }
+            ?: legs.mapNotNull { cities.cityOf(it.parsed.fromName) }.firstOrNull { !cities.isHome(it) }
+            ?: return null
+        return city.split(' ').joinToString(" ") { word -> word.replaceFirstChar { it.titlecase() } }
+    }
 
     private fun destination(members: List<Reservation>, places: PlaceDirectory): String? {
         val byId = places.places.associateBy { it.placeId }

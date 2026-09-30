@@ -1,0 +1,69 @@
+package ledger
+
+import java.time.LocalDate
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/** Cases the first replay of the real mailbox exposed, rebuilt from synthetic parses. */
+class CorpusRegressionsTest {
+
+    private val home = Cities(PlaceDirectory.airports, listOf("Chicago"))
+
+    private fun train(number: String, date: String, from: String?, to: String?, confirmation: String = "R1") =
+        flight(carrier = "", number = number, departure = "${date}T08:00", confirmation = confirmation,
+            from = from ?: "", to = to ?: "")
+            .copy(type = ReservationType.RAIL, carrierCode = null, provider = "Amtrak",
+                fromName = from, toName = to)
+
+    @Test
+    fun `a later message that omits the origin keeps the origin an earlier one stated`() {
+        val confirmation = train("604", "2026-08-03", "New York, NY", "Chicago, IL")
+        val boarding = confirmation.copy(fromName = null, toName = "CHI")
+        val result = Ingest.run(
+            listOf(reservation(confirmation, "m1", "2026-07-01T00:00:00Z")),
+            listOf(reservation(boarding, "m2", "2026-08-03T06:00:00Z")),
+        )
+        val row = result.reservations.single()
+        assertEquals("New York, NY", row.parsed.fromName)
+        assertEquals("CHI", row.parsed.toName)
+    }
+
+    @Test
+    fun `an outbound and its return under one reference are not a rebooking`() {
+        val out = reservation(train("551", "2025-10-25", "Chicago, IL", "New York, NY"), "m1")
+        val back = reservation(train("608", "2025-10-29", "New York, NY", "Chicago, IL"), "m2")
+        assertTrue(SoftMatch.candidates(back, listOf(out)).isEmpty())
+    }
+
+    @Test
+    fun `a same-route change under one reference is still a rebooking`() {
+        val was = reservation(flight("WN", "5286", "2026-08-23T09:00", "CHX1", from = "ORD", to = "PDX"), "m1")
+        val now = reservation(flight("WN", "5296", "2026-08-23T13:00", "CHX1", from = "ORD", to = "PDX"), "m2")
+        assertEquals(MergeReason.REBOOKING, SoftMatch.candidates(now, listOf(was)).single().reason)
+    }
+
+    @Test
+    fun `a change between two past bookings does not reach the inbox`() {
+        val was = reservation(flight("WN", "5286", "2026-08-23T09:00", "CHX1", from = "ORD", to = "PDX"), "m1")
+        val now = reservation(flight("WN", "5296", "2026-08-23T13:00", "CHX1", from = "ORD", to = "PDX"), "m2")
+        val view = Dashboard.of(Ledger(reservations = listOf(was, now)), LocalDate.parse("2026-09-30"), PlaceDirectory.airports)
+        assertTrue(view.inbox.none { it is InboxItem.Change })
+    }
+
+    @Test
+    fun `a leg with no stated origin still opens a trip, named for where it went`() {
+        val out = reservation(train("4161", "2026-07-30", null, "NYP"), "m1")
+        val back = reservation(train("604", "2026-08-03", "New York, NY", "Chicago, IL"), "m2")
+        val trip = TripClusterer.suggest(listOf(out, back), PlaceDirectory.airports, cities = home).single()
+        assertEquals("2026-07 New York", trip.trip.name)
+        assertEquals(2, trip.members.size)
+    }
+
+    @Test
+    fun `a trip whose only leg comes home is named for where it left from`() {
+        val back = reservation(flight("WN", "3283", "2026-09-28T18:00", "X", from = "PDX", to = "ORD"))
+        assertEquals("2026-09 Portland",
+            TripClusterer.suggest(listOf(back), PlaceDirectory.airports, cities = home).single().trip.name)
+    }
+}
