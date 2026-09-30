@@ -32,7 +32,7 @@ class ArgsTest {
     @Test
     fun `every flag the commands accept is declared, or it eats an argument`() {
         assertEquals(
-            setOf("dry-run", "label", "all", "help", "attachments", "rescan", "rebuild"),
+            setOf("dry-run", "label", "help", "attachments", "rescan"),
             Args.FLAGS,
         )
     }
@@ -48,10 +48,10 @@ class ArgsTest {
         assertEquals("corpus", named.option("dump"))
         assertEquals("saved", named.option("from-corpus"))
 
-        val bare = Args(listOf("scan", "--dump", "--rebuild"))
+        val bare = Args(listOf("scan", "--dump", "--label"))
         assertTrue(bare.flag("dump"))
         assertEquals(null, bare.option("dump"))
-        assertTrue(bare.flag("rebuild"))
+        assertTrue(bare.flag("label"))
     }
 
     @Test

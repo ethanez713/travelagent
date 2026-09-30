@@ -1,30 +1,27 @@
 package cli
 
-import ledger.BookingStatus
 import ledger.CandidateQuery
-import ledger.Phase1Readiness
-import ledger.ProviderDirectory
-import ledger.ReviewQueue
-import ledger.Requirement
+import ledger.ChecklistItem
+import ledger.Dashboard
+import ledger.InboxItem
+import ledger.ItemResult
+import ledger.Ledger
 import ledger.Reservation
-import ledger.Trip
-import ledger.TripReadiness
+import ledger.TripView
 import scan.ParseQueue
 import scan.ScanSummary
-import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 /**
- * Scaffold, per SPEC.md S10 — the presentation layer is a later design pass and this exists to
- * exercise the capability.
- *
- * It reports **what it checked**, not a verdict. The slice's existence test is materially weaker
- * than the readiness engine it stands in for, and papering over that would make its one output
- * untrustworthy in exactly the way the spec spends P1 avoiding.
+ * What a scan found, and the dashboard the phone will show. The dashboard text lands in chat
+ * transcripts, so it names providers, service numbers, places and dates, and never a
+ * confirmation code, a natural key or a message id.
  */
 object Report {
 
-    private const val CHECK_INDENT = "  "
-    private val EVIDENCE_INDENT = " ".repeat(CHECK_INDENT.length + 18)
+    private val MONTH_DAY: DateTimeFormatter = DateTimeFormatter.ofPattern("MM-dd")
+    private val CODE = Regex("""\(([A-Za-z]{3})\)""")
 
     fun scan(summary: ScanSummary): String = buildString {
         appendLine("Scan  ${summary.account}")
@@ -62,123 +59,97 @@ object Report {
         }
     }
 
-    fun ledger(
-        trips: List<Trip>,
-        reservations: List<Reservation>,
-        unreadable: Int?,
-        today: LocalDate,
-        includePast: Boolean,
-    ): String = buildString {
-        val shown = trips.filter { includePast || it.endDate == null || !it.endDate!!.isBefore(today) }
-
-        if (trips.isEmpty()) {
-            appendLine("No trips yet. Add a row to the Trips tab: a name, a start date and an end date.")
-            return@buildString
+    fun dashboard(ledger: Ledger, view: Dashboard): String = buildString {
+        val home = ledger.settings.homePlaces.joinToString(", ")
+        appendLine(if (home.isEmpty()) "Home:" else "Home: $home")
+        appendLine("UPCOMING")
+        view.upcoming.forEach { trip ->
+            appendLine(upcoming(trip))
+            trip.checklist.items.forEach { appendLine(check(it)) }
         }
-        if (shown.isEmpty()) {
-            appendLine("No upcoming trips. ${trips.size} trip(s) have already ended — pass --all to include them.")
-            return@buildString
+        appendLine("INBOX  ${view.inbox.size}")
+        view.inbox.forEach { item ->
+            appendLine("  ${inbox(item)}")
         }
-
-        shown.forEach { trip ->
-            append(trip(Phase1Readiness.evaluate(trip, reservations)))
-            appendLine()
-        }
-
-        val unassigned = reservations.count { it.tripName == null }
-        if (unassigned > 0) {
-            appendLine("Unassigned  $unassigned reservation(s) overlap no trip's dates")
-        }
-        if (unreadable != null && unreadable > 0) {
-            appendLine("$unreadable message(s) looked like travel and could not be read. Counted across the")
-            appendLine("whole ledger rather than per trip, because an unread message has no dates to place it by.")
-        }
-        appendLine()
-        append(caveats())
+        appendLine("UNREAD TRAVEL EMAIL  ${view.unreadCount}")
+        appendLine("PAST")
+        view.past.forEach { appendLine(past(it)) }
     }
 
-    /**
-     * Grouped by what you would do, not by how the row was derived: a confident parse is a
-     * bulk accept, a heuristic one is worth opening, and an unread message is a rule waiting to
-     * be written (SPEC.md §04).
-     */
-    fun review(queue: ReviewQueue, providers: ProviderDirectory): String = buildString {
-        if (queue.size == 0) {
-            appendLine("Nothing awaiting review.")
-            return@buildString
-        }
-
-        section("Accept in bulk", queue.confident,
-            "parsed from a machine format; nothing to open")
-        section("Worth opening", queue.needsCheck,
-            "a reading of prose or a partial parse — source_link is on the row")
-        section("Scored as travel, read as nothing", queue.unreadable,
-            "each one is a message an L5 rule would recover")
-
-        if (queue.merges.isNotEmpty()) {
-            appendLine("Merge candidates  ${queue.merges.size}")
-            appendLine("  Two rows that may be one booking. Resolved by merging or by keeping both;")
-            appendLine("  the tool never merges on its own.")
-            queue.merges.forEach { appendLine("    ${it.reason.wire.padEnd(18)}${it.evidence}") }
-            appendLine()
-        }
-
-        if (queue.ruleCandidates.isNotEmpty()) {
-            appendLine("Write a rule for  (vendors whose mail is travel and is not being read)")
-            queue.ruleCandidates.take(10).forEach { candidate ->
-                val name = providers.providers
-                    .firstOrNull { it.providerId == candidate.providerId }?.displayName
-                    ?: candidate.providerId
-                appendLine("  ${candidate.total.toString().padStart(4)}  ${name.padEnd(28)}" +
-                    "${candidate.unreadable} unread, ${candidate.partial} partial")
-            }
-        }
+    private fun upcoming(trip: TripView): String {
+        val start = trip.start?.toString() ?: "?"
+        val end = trip.end?.toString() ?: "?"
+        val name = if (trip.suggested) "${trip.trip.name} (suggested)" else trip.trip.name
+        return "  $start → $end   $name   ${trip.done} of ${trip.total}"
     }
 
-    private fun StringBuilder.section(heading: String, rows: List<Reservation>, note: String) {
-        if (rows.isEmpty()) return
-        appendLine("$heading  ${rows.size}")
-        appendLine("  $note")
-        rows.take(20).forEach { appendLine("    ${describe(it)}") }
-        if (rows.size > 20) appendLine("    … and ${rows.size - 20} more")
-        appendLine()
+    private fun past(trip: TripView): String {
+        val start = trip.start?.format(MONTH_DAY) ?: "?"
+        val end = trip.end?.format(MONTH_DAY) ?: "?"
+        val count = trip.members.size
+        val bookings = if (count == 1) "booking" else "bookings"
+        return "  ${trip.trip.name}   $start → $end   $count $bookings"
     }
 
-    fun trip(readiness: TripReadiness): String = buildString {
-        val trip = readiness.trip
-        val dates = listOfNotNull(trip.startDate, trip.endDate)
-            .joinToString(" → ").ifEmpty { "no dates set" }
-        appendLine("${trip.name}   $dates   ${readiness.attached.size} reservation(s)")
-
-        readiness.checks.forEach { check ->
-            appendLine(CHECK_INDENT + label(check.requirement).padEnd(18) +
-                check.state.wire.uppercase().padEnd(16) + check.note)
-            check.evidence.forEach { appendLine(EVIDENCE_INDENT + describe(it)) }
+    private fun check(result: ItemResult): String {
+        val state = when (result.state) {
+            ItemResult.State.MISSING -> "MISSING"
+            ItemResult.State.DONE -> "done"
+            ItemResult.State.UNKNOWN -> "unknown"
+            ItemResult.State.NOT_NEEDED -> "not needed"
+            ItemResult.State.HANDLED -> "handled"
         }
-
-        val cancelled = readiness.cancelled
-        if (cancelled.isNotEmpty()) {
-            appendLine("  ${cancelled.size} cancelled reservation(s) attached here were ignored:")
-            cancelled.forEach { appendLine("      ${describe(it)}") }
+        val label = when (result.item) {
+            ChecklistItem.GETTING_THERE -> "getting there"
+            ChecklistItem.GETTING_BACK -> "getting back"
+            ChecklistItem.BEDS -> "a bed every night"
+            ChecklistItem.CONNECTIONS -> "connections"
+            ChecklistItem.GETTING_AROUND -> "getting around"
+            null -> result.detail
         }
+        val rest = when {
+            result.item == null -> ""
+            result.evidence.isNotEmpty() -> result.evidence.joinToString("; ") { describe(it) }
+            else -> result.detail
+        }
+        val columns = "${state.padEnd(8)} ${label.padEnd(16)}"
+        return if (rest.isBlank()) "    ${columns.trimEnd()}" else "    $columns $rest"
     }
 
-    private fun describe(r: Reservation): String = listOfNotNull(
-        r.title.ifBlank { r.type.wire },
-        r.start?.render()?.let { "departs $it" },
-        r.parsed.confirmation?.let { "($it)" },
-        "cancelled".takeIf { r.bookingStatus == BookingStatus.CANCELLED },
-    ).joinToString(" ")
-
-    private fun label(requirement: Requirement) = when (requirement) {
-        Requirement.OUTBOUND_TRAVEL -> "outbound travel"
-        Requirement.RETURN_TRAVEL -> "return travel"
-        else -> requirement.wire.replace('_', ' ')
+    private fun inbox(item: InboxItem): String = when (item) {
+        is InboxItem.File -> {
+            val where = item.proposed?.let { trip ->
+                if (item.proposedIsSuggested) "${trip.name} (suggested)" else trip.name
+            } ?: "?"
+            "${describe(item.reservation)}  → $where"
+        }
+        is InboxItem.Change ->
+            "${item.candidate.reason.wire}  ${describe(item.older)}  →  ${describe(item.newer)}"
     }
 
-    private fun caveats() = buildString {
-        appendLine("This checked whether a non-cancelled travel reservation is dated near each end of")
-        appendLine("each trip. It did not check:")
-        Phase1Readiness.notChecked.forEach { appendLine("  • $it") }
+    private fun describe(reservation: Reservation): String {
+        val parsed = reservation.effective().parsed
+        val who = listOfNotNull(
+            parsed.carrierCode?.trim()?.takeIf { it.isNotEmpty() }
+                ?: parsed.provider?.trim()?.takeIf { it.isNotEmpty() },
+            parsed.serviceNumber?.trim()?.takeIf { it.isNotEmpty() },
+        ).joinToString(" ")
+        val from = place(parsed.fromName)
+        val to = place(parsed.toName)
+        val route = when {
+            from != null && to != null -> "$from→$to"
+            else -> from ?: to
+        }
+        val date = (parsed.start ?: parsed.end)?.date?.toString()
+        return listOfNotNull(who.takeIf { it.isNotEmpty() }, route, date)
+            .joinToString(" ")
+            .ifBlank { parsed.type.wire }
+    }
+
+    private fun place(name: String?): String? {
+        val text = name?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        CODE.find(text)?.groupValues?.get(1)?.let { return it.uppercase(Locale.ROOT) }
+        if (text.length == 3 && text.all { it.isLetter() }) return text.uppercase(Locale.ROOT)
+        return text
     }
 }

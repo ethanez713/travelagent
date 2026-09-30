@@ -4,19 +4,18 @@ import extract.ExtractorChain
 import extract.MimeDocument
 import google.GmailApiSource
 import google.GoogleApis
-import google.LedgerHandle
-import google.LedgerSheet
 import kotlinx.coroutines.runBlocking
+import ledger.Absorb
+import ledger.Actions
 import ledger.CandidateQuery
-import ledger.Ingest
+import ledger.Dashboard
+import ledger.Ledger
+import ledger.MailSource
 import ledger.MessageOrigin
 import ledger.PlaceDirectory
 import ledger.ProviderDirectory
-import ledger.ReviewQueue
 import ledger.Reservation
-import ledger.Trip
-import ledger.TriageState
-import ledger.TripAttachment
+import ledger.UnreadMail
 import okhttp3.OkHttpClient
 import scan.CorpusMail
 import scan.ParseQueue
@@ -33,22 +32,23 @@ import java.time.LocalDate
 import kotlin.system.exitProcess
 
 private const val USAGE = """
-Trip Ledger — Phase 1 harness (SPEC.md §07)
+Trip Ledger — dev harness (docs/SPEC.md)
 
-  auth     [--account <email>]  Consent one Google account and store its refresh token
-  accounts                      List the accounts already authorised
-  scan     [options]            Read mail, extract reservations, write them to the ledger
-  rescan   [options]            Re-read only the messages an earlier scan could not read,
-                                so a newly written L5 rule applies to mail already seen
-  status   [--all]              Read the ledger and report trip readiness
-  review                        Read the ledger and report what is waiting on you
-  parse    <file.eml>...        Run the extractor on saved mail. No credentials, no network.
-  classify <records.jsonl>      Score {from, subject} records to tune the candidate threshold.
+  auth       [--account <email>]  Consent one Google account and store its refresh token
+  accounts                        List the accounts already authorised
+  scan       [options]            Read mail, extract reservations, absorb them into data/ledger.json
+  rescan     [options]            Re-read unread travel mail, so a newly written L5 rule applies
+                                  to messages an earlier scan could not read
+  dashboard  [--today YYYY-MM-DD] Print the trips, the inbox and what is still missing
+  parse      <file.eml>...        Run the extractor on saved mail. No credentials, no network.
+  classify   <records.jsonl>      Score {from, subject} records to tune the candidate threshold.
 
 Options for scan
   --account <email>             Which authorised account (default: the only one)
   --months <n>                  How far back to look (default: 12)
   --max-messages <n>            Cap on messages fetched this run (default: 200)
+  --today YYYY-MM-DD            The day absorb treats as today (default: today). dashboard too.
+  --home CODE,…                 Home places, comma-separated. Sets settings.homePlaces.
   --label                       Read the TripLedger/inbox label instead of the structural query.
                                 Labelling a message is an instruction, so every message it
                                 returns becomes a row whatever the scorer makes of it, and
@@ -56,11 +56,9 @@ Options for scan
   --attachments                 Also fetch every message carrying a file. Costs 20 quota units
                                 each and nothing before L3 can read them.
   --rescan                      Re-fetch every message the query matches, ingested or not.
-                                To re-read only what went unread, use the `rescan` command.
+                                To re-read only unread travel mail, use the `rescan` command.
   --from-corpus [<dir>]         Replay mail saved by --dump instead of querying Gmail.
                                 Offline and repeatable; the ledger is still written.
-  --rebuild                     Replace the Reservations rows rather than merging into them.
-                                Refuses if any row has been triaged.
   --dump [<dir>]                Also write every message fetched, as raw MIME, to <dir>
                                 (default corpus/). One scan then serves every later test
                                 offline. Whole emails: 0600, gitignored, never reported.
@@ -73,19 +71,21 @@ from your Google Cloud project, with the client published In production.
 fun main(argv: Array<String>) {
     val args = Args(argv.toList())
     try {
+        if (args.command in setOf("help", "--help", "-h") || args.flag("help")) {
+            println(USAGE.trim())
+            return
+        }
         when (args.command) {
             "auth" -> auth(args)
             "accounts" -> accounts()
             "scan" -> scan(args)
             "rescan" -> rescan(args)
-            "status" -> status(args)
-            "review" -> review(args)
+            "dashboard" -> dashboard(args)
             "parse" -> parse(args)
             "classify" -> Classify.run(
                 File(args.positional.firstOrNull() ?: error("usage: classify <records.jsonl>")),
                 showTop = args.int("top", 15),
             )
-            "help", "--help", "-h" -> println(USAGE.trim())
             else -> {
                 System.err.println("unknown command '${args.command}'")
                 println(USAGE.trim())
@@ -166,19 +166,15 @@ private fun scan(args: Args) = runBlocking {
     val query = if (args.flag("label")) CandidateQuery.forLabel()
     else CandidateQuery.forWindow(args.int("months", 12), withAttachments = args.flag("attachments"))
 
-    // --dry-run promises the ledger is untouched, and opening it creates the file and seeds
-    // `Providers`. So the dry run normalises against the built-ins and says which it used.
-    val ledger = if (args.flag("dry-run")) null else LedgerSheet(session.apis.sheets, session.apis.drive)
-    val handle = ledger?.openOrCreate()
-    if (handle?.created == true) println("Created the ledger: ${handle.url}")
-    val directories = directories(ledger, handle)
+    val file = LedgerFile()
+    val ledger = withHome(file.load(), args)
 
     println("Query  $query")
-    announce(directories, ledger)
+    announce()
     val corpus = corpus(args)
     val replay = replay(args, session.email)
     val incremental = !args.flag("rescan") && replay == null && !args.flag("label")
-    val summary = scanner(session, directories, !args.flag("rescan") && replay == null, corpus, replay).scan(
+    val summary = scanner(session, !args.flag("rescan") && replay == null, corpus, replay).scan(
         account = session.email,
         query = query,
         maxMessages = args.int("max-messages", 200),
@@ -186,57 +182,52 @@ private fun scan(args: Args) = runBlocking {
         incremental = incremental,
         onProgress = ::progress,
     )
-    finish(summary, ledger, handle, rebuild = args.flag("rebuild"))
+    finish(summary, file, ledger, args)
 }
 
 /**
- * The messages an earlier scan saw and could not read, addressed by id. A newly written L5 rule
- * is retroactive only if something re-runs it over them, and the candidate query cannot do that
- * without also re-fetching every message that already parsed — twenty quota units each.
+ * The messages sitting in unread travel mail, addressed by id. A newly written L5 rule is
+ * retroactive only if something re-runs it over them, and the candidate query cannot do that
+ * without also re-fetching every message that already parsed.
  */
 private fun rescan(args: Args) = runBlocking {
     val session = session(args.option("account"))
-    val log = ScanLog(ScanLog.DEFAULT_PATH)
-    val pending = log.unreadable(session.email)
+    val file = LedgerFile()
+    val ledger = withHome(file.load(), args)
+    val pending = newUnreadIds(ledger, session.email)
     if (pending.isEmpty()) {
-        println("Nothing to rescan: ${ScanLog.DEFAULT_PATH} records no message that went unread.")
+        println("Nothing to rescan: ${file.path} has no new unread travel mail for ${session.email}.")
         return@runBlocking
     }
 
-    val ledger = if (args.flag("dry-run")) null else LedgerSheet(session.apis.sheets, session.apis.drive)
-    val handle = ledger?.openOrCreate()
-    val directories = directories(ledger, handle)
-
-    println("Rescan ${pending.size} message(s) an earlier scan could not read")
-    announce(directories, ledger)
+    println("Rescan ${pending.size} message(s) of unread travel mail")
+    announce()
     val corpus = corpus(args)
-    val summary = scanner(session, directories, skipProcessed = false, corpus = corpus).rescan(
+    val summary = scanner(session, skipProcessed = false, corpus = corpus).rescan(
         account = session.email,
         messageIds = pending,
         maxMessages = args.int("max-messages", 200),
         onProgress = ::progress,
     )
-    finish(summary, ledger, handle)
+    finish(summary, file, ledger, args)
 }
 
-private class Directories(val providers: ProviderDirectory, val places: PlaceDirectory)
-
-private suspend fun directories(ledger: LedgerSheet?, handle: LedgerHandle?) =
-    if (ledger != null && handle != null)
-        Directories(ledger.readProviders(handle), ledger.readPlaces(handle))
-    else Directories(ProviderDirectory.builtIn, PlaceDirectory.airports)
+private fun dashboard(args: Args) {
+    val ledger = LedgerFile().load()
+    val view = Dashboard.of(ledger, today(args), PlaceDirectory.airports)
+    print(Report.dashboard(ledger, view))
+}
 
 private fun scanner(
     session: Session,
-    directories: Directories,
     skipProcessed: Boolean,
     corpus: RawCorpus? = null,
-    mail: ledger.MailSource? = null,
+    mail: MailSource? = null,
 ) = Scanner(
     mail ?: GmailApiSource(session.apis.gmail),
     ExtractorChain.phase1(),
-    directories.providers,
-    directories.places,
+    ProviderDirectory.builtIn,
+    PlaceDirectory.airports,
     ScanLog(ScanLog.DEFAULT_PATH),
     if (skipProcessed) ProcessedMessages(ProcessedMessages.DEFAULT_PATH) else null,
     ParseQueue(ParseQueue.DEFAULT_PATH),
@@ -251,7 +242,7 @@ private fun scanner(
  */
 private fun replay(args: Args, account: String): CorpusMail? {
     if (!args.flag("from-corpus") && args.option("from-corpus") == null) return null
-    val path = args.option("from-corpus")?.let { java.nio.file.Path.of(it) } ?: RawCorpus.DEFAULT_PATH
+    val path = args.option("from-corpus")?.let { Path.of(it) } ?: RawCorpus.DEFAULT_PATH
     println("Replay $path  (saved mail; the candidate query is not re-applied)")
     return CorpusMail(path, account)
 }
@@ -259,148 +250,57 @@ private fun replay(args: Args, account: String): CorpusMail? {
 /** `--dump` with no value writes to the default directory; `--dump <dir>` names another. */
 private fun corpus(args: Args): RawCorpus? {
     if (!args.flag("dump") && args.option("dump") == null) return null
-    val path = args.option("dump")?.let { java.nio.file.Path.of(it) } ?: RawCorpus.DEFAULT_PATH
+    val path = args.option("dump")?.let { Path.of(it) } ?: RawCorpus.DEFAULT_PATH
     println("Corpus $path  (whole messages, 0600 — gitignored)")
     return RawCorpus(path)
 }
 
-private fun announce(directories: Directories, ledger: LedgerSheet?) {
-    val source = if (ledger == null) "built-in" else "the ledger"
+private fun announce() {
     println("Log    ${ScanLog.DEFAULT_PATH}")
-    println("Vendors ${directories.providers.providers.size} and " +
-        "${directories.places.places.size} place(s), from $source")
+    println("Vendors ${ProviderDirectory.builtIn.providers.size} and " +
+        "${PlaceDirectory.airports.places.size} place(s), built-in")
 }
 
 private fun progress(fetched: Int, total: Int) {
     if (fetched % 25 == 0 || fetched == total) print("\r  fetched $fetched/$total")
 }
 
-private suspend fun finish(
-    summary: ScanSummary,
-    ledger: LedgerSheet?,
-    handle: LedgerHandle?,
-    rebuild: Boolean = false,
-) {
+private fun finish(summary: ScanSummary, file: LedgerFile, ledger: Ledger, args: Args) {
     println()
     println()
     print(Report.scan(summary))
     println()
 
-    if (ledger == null || handle == null) {
-        summary.reservations.forEach { println("  ${it.naturalKeys.first()}  ${it.title}") }
-        println()
+    if (args.flag("dry-run")) {
         println("--dry-run: nothing was written to the ledger.")
         return
     }
 
-    val onSheet = ledger.readReservations(handle)
-    val trips = ledger.readTrips(handle)
-
-    /*
-     * `--rebuild` treats the tab as what it is — wholly derived — and replaces it rather than
-     * merging into it. It exists because a bad key set is not self-healing: rows carry the keys
-     * of everything they have ever matched, so once two rows are wrongly one, every later scan
-     * maps onto the wrong row and confirms the error.
-     *
-     * It refuses the moment any row carries a ruling, because that is the one thing in this tab
-     * a person put there and the one thing no replay can regenerate.
-     */
-    val existing = if (rebuild) {
-        val ruled = onSheet.filterNot { it.triageState == TriageState.UNTRIAGED }
-        check(ruled.isEmpty()) {
-            "--rebuild would discard ${ruled.size} row(s) you have triaged. It only runs on a " +
-                "tab that is entirely untriaged."
-        }
-        println("  --rebuild: replacing ${onSheet.size} derived row(s)")
-        emptyList()
-    } else {
-        onSheet
-    }
-
-    /*
-     * A stub is the scorer's opinion about a message, so it is recomputed rather than
-     * accumulated: when the scorer stops wanting a message it has looked at again, the stub
-     * goes. Without this a tuning change leaves every row the old weights produced in place
-     * forever, and the queue stops meaning anything.
-     *
-     * Two things are never dropped. A stub you have triaged is your ruling, not the scorer's
-     * — §04 keeps a rejected row precisely so the next sync cannot re-create it. And a stub
-     * for a message this scan did not look at is simply unexamined, not retired.
-     */
-    val stillWanted = summary.stubs.flatMap { it.naturalKeys }.toSet()
-    val retained = existing.filterNot { row ->
-        row.isUnreviewedStub &&
-            row.origin?.messageId in summary.examined &&
-            row.naturalKeys.none { it in stillWanted }
-    }
-    val retired = existing.size - retained.size
-
-    val ingested = Ingest.run(retained, summary.reservations + summary.stubs)
-    val merged = TripAttachment.attach(ingested.reservations, trips)
-    ledger.writeReservations(handle, merged, previousRowCount = onSheet.size)
-
-    val untriaged = merged.count { it.triageState == TriageState.UNTRIAGED }
-    println("Ledger  ${handle.url}")
-    val added = ingested.createdIds.size
-    println("  ${merged.size} row(s): ${merged.size - added} carried over, $added added this scan")
-    if (ingested.collapsed > 0) {
-        println("  ${ingested.collapsed} row(s) folded together: one booking the tool had written twice")
-    }
-    println("  ${summary.stubs.size} scored as travel but could not be read — filed untriaged")
-    if (retired > 0) println("  $retired stale stub(s) retired: the scorer no longer wants them")
-    println("  $untriaged row(s) awaiting triage")
-    if (ingested.candidates.isNotEmpty()) {
-        println("  ${ingested.candidates.size} merge candidate(s) raised and not written:")
-        ingested.candidates.forEach { println("    ${it.reason.wire}: ${it.evidence}") }
-    }
-    println()
-    print(Report.ledger(trips, merged, summary.unreadable, LocalDate.now(), includePast = false))
+    val absorbed = Absorb.absorb(ledger, summary.reservations, summary.stubs, today(args))
+    file.save(absorbed)
+    val unread = absorbed.unread.count { it.state == UnreadMail.State.NEW }
+    println("Ledger  ${file.path}")
+    println("  ${absorbed.reservations.size} reservation(s), ${absorbed.trips.size} trip(s), $unread unread")
 }
 
-private fun status(args: Args) = runBlocking {
-    val session = session(args.option("account"))
-    val ledger = LedgerSheet(session.apis.sheets, session.apis.drive)
-    val handle = ledger.openOrCreate()
-
-    val trips = ledger.readTrips(handle)
-    val reservations = reattach(ledger, handle, ledger.readReservations(handle), trips)
-
-    println("Ledger  ${handle.url}")
-    println()
-    print(Report.ledger(trips, reservations, null, LocalDate.now(), args.flag("all")))
+private fun withHome(ledger: Ledger, args: Args): Ledger {
+    val home = args.option("home") ?: return ledger
+    val places = home.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+    return Actions.setHome(ledger, places)
 }
 
-private fun review(args: Args) = runBlocking {
-    val session = session(args.option("account"))
-    val ledger = LedgerSheet(session.apis.sheets, session.apis.drive)
-    val handle = ledger.openOrCreate()
+private fun today(args: Args): LocalDate =
+    args.option("today")?.let(LocalDate::parse) ?: LocalDate.now()
 
-    println("Ledger  ${handle.url}")
-    println()
-    print(Report.review(
-        ReviewQueue.of(ledger.readReservations(handle)),
-        ledger.readProviders(handle),
-    ))
-}
-
-/**
- * Attachment is derived by date overlap, so it is recomputed on read rather than trusted from
- * the sheet. The stored `trip_name` is only as fresh as the scan that wrote it, and the first
- * run necessarily scans before any trip exists — so trusting it means a trip added afterwards
- * never picks up a single reservation.
- */
-private suspend fun reattach(
-    ledger: LedgerSheet,
-    handle: LedgerHandle,
-    reservations: List<Reservation>,
-    trips: List<Trip>,
-): List<Reservation> {
-    val attached = TripAttachment.attach(reservations, trips)
-    if (attached != reservations) {
-        ledger.writeReservations(handle, attached, previousRowCount = reservations.size)
+/** `account|messageId`, the key [Absorb] stores for a stub. Other accounts are not this mailbox. */
+private fun newUnreadIds(ledger: Ledger, account: String): List<String> =
+    ledger.unread.mapNotNull { mail ->
+        if (mail.state != UnreadMail.State.NEW) return@mapNotNull null
+        val separator = mail.messageKey.indexOf('|')
+        if (separator < 0) return@mapNotNull null
+        if (mail.messageKey.substring(0, separator) != account) return@mapNotNull null
+        mail.messageKey.substring(separator + 1).takeIf { it.isNotEmpty() }
     }
-    return attached
-}
 
 /** Offline: the whole extractor exercised against saved mail, with no credentials in play. */
 private fun parse(args: Args) {
