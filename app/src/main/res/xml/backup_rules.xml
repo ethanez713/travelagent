@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only the ledger. The token store's Keystore key does not transfer, and scan state is
+     rebuilt by re-reading mail. -->
+<full-backup-content>
+    <include domain="file" path="ledger.json" />
+</full-backup-content>

@@ -17,6 +17,7 @@ playServicesAuth = "22.0.0"
 tink = "1.16.0"
 datastore = "1.1.1"
 lifecycle = "2.8.6"
+work = "2.9.0"
 
 [libraries]
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
@@ -40,6 +41,7 @@ play-services-auth = { module = "com.google.android.gms:play-services-auth", ver
 tink-android = { module = "com.google.crypto.tink:tink-android", version.ref = "tink" }
 androidx-datastore-preferences = { module = "androidx.datastore:datastore-preferences", version.ref = "datastore" }
 androidx-lifecycle-runtime-compose = { module = "androidx.lifecycle:lifecycle-runtime-compose", version.ref = "lifecycle" }
+androidx-work-runtime-ktx = { module = "androidx.work:work-runtime-ktx", version.ref = "work" }
 kotlinx-coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }
 
 [plugins]

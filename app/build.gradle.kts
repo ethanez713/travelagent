@@ -44,22 +44,29 @@ android {
         compose = true
         buildConfig = true
     }
+
+    // The extractor's Apache mime4j jars each carry a build-metadata file of this name.
+    packaging {
+        resources.excludes += "META-INF/DEPENDENCIES"
+    }
 }
 
 dependencies {
     implementation(project(":google"))
+    implementation(project(":scan"))
+    implementation(project(":extractor"))
     implementation(libs.okhttp)
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.androidx.work.runtime.ktx)
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
     implementation(libs.compose.material3)
 
     implementation(libs.appauth)
-    implementation(libs.play.services.auth)
     implementation(libs.tink.android)
     implementation(libs.androidx.datastore.preferences)
 }

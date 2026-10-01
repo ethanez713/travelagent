@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only the ledger. The token store's Keystore key does not transfer, and scan state is
+     rebuilt by re-reading mail. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <include domain="file" path="ledger.json" />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="file" path="ledger.json" />
+    </device-transfer>
+</data-extraction-rules>

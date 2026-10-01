@@ -4,7 +4,6 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
-import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -24,8 +23,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import google.GoogleApis
-import google.LedgerSheet
 import kotlinx.coroutines.launch
 import net.openid.appauth.AuthorizationService
 
@@ -33,17 +30,15 @@ class MainActivity : ComponentActivity() {
 
     private lateinit var authService: AuthorizationService
     private lateinit var tokens: TokenStore
-    private lateinit var ledger: LedgerPrefs
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         authService = AuthorizationService(this)
         tokens = TokenStore(this)
-        ledger = LedgerPrefs(this)
         setContent {
             MaterialTheme {
                 Surface(Modifier.fillMaxSize()) {
-                    Shell(authService, tokens, ledger, BuildConfig.GOOGLE_CLIENT_ID)
+                    Shell(authService, tokens, BuildConfig.GOOGLE_CLIENT_ID)
                 }
             }
         }
@@ -58,33 +53,21 @@ class MainActivity : ComponentActivity() {
 private sealed class Ui {
     data object Loading : Ui()
     data object Disconnected : Ui()
-    data class NeedsLedger(val email: String) : Ui()
-    data class Ready(val email: String, val snapshot: LedgerSnapshot) : Ui()
+    data class Ready(val email: String, val repository: LedgerRepository) : Ui()
     data class Failed(val message: String) : Ui()
 }
 
 @Composable
-private fun Shell(
-    service: AuthorizationService,
-    store: TokenStore,
-    ledger: LedgerPrefs,
-    clientId: String,
-) {
+private fun Shell(service: AuthorizationService, store: TokenStore, clientId: String) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     var ui by remember { mutableStateOf<Ui>(Ui.Loading) }
 
-    suspend fun showAccount(account: TokenStore.StoredAccount): Ui {
-        val spreadsheetId = ledger.spreadsheetId() ?: return Ui.NeedsLedger(account.email)
-        val apis = GoogleApis(RefreshingTokens(clientId, account.refreshToken))
-        val handle = LedgerSheet(apis.sheets, apis.drive).open(spreadsheetId)
-        return Ui.Ready(account.email, loadLedger(apis, handle))
-    }
+    fun ready(email: String): Ui = Ui.Ready(email, LedgerRepository.get(context))
 
     LaunchedEffect(Unit) {
         ui = try {
-            val account = store.load()
-            if (account == null) Ui.Disconnected else showAccount(account)
+            store.load()?.let { ready(it.email) } ?: Ui.Disconnected
         } catch (failure: Exception) {
             Ui.Failed(failure.message ?: failure.javaClass.simpleName)
         }
@@ -100,53 +83,15 @@ private fun Shell(
             ui = try {
                 val account = GoogleAuth.complete(service, clientId, data)
                 store.save(account)
-                showAccount(account)
+                ready(account.email)
             } catch (failure: Exception) {
                 Ui.Failed(failure.message ?: failure.javaClass.simpleName)
             }
         }
-    }
-
-    val pickerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
-        val data = result.data
-        if (data == null) {
-            ui = Ui.Failed("picker was cancelled")
-            return@rememberLauncherForActivityResult
-        }
-        scope.launch {
-            ui = try {
-                val id = DrivePicker.pickedSpreadsheetId(context, data)
-                    ?: throw ReAuthRequired("picker returned no spreadsheet")
-                ledger.save(id)
-                val account = store.load() ?: return@launch run { ui = Ui.Disconnected }
-                showAccount(account)
-            } catch (failure: Exception) {
-                Ui.Failed(failure.message ?: failure.javaClass.simpleName)
-            }
-        }
-    }
-
-    fun launchPicker() {
-        DrivePicker.authorize(context)
-            .addOnSuccessListener { result ->
-                val pendingIntent = result.pendingIntent
-                if (pendingIntent == null) {
-                    ui = Ui.Failed("picker is unavailable on this device")
-                } else {
-                    pickerLauncher.launch(IntentSenderRequest.Builder(pendingIntent.intentSender).build())
-                }
-            }
-            .addOnFailureListener { failure ->
-                ui = Ui.Failed(failure.message ?: "picker authorization failed")
-            }
     }
 
     when (val state = ui) {
-        is Ui.Ready -> LedgerScreen(
-            email = state.email,
-            snapshot = state.snapshot,
-            onChangeLedger = { launchPicker() },
-        )
+        is Ui.Ready -> DashboardScreen(state.email, state.repository)
         else -> Column(
             Modifier.fillMaxSize().padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -169,11 +114,6 @@ private fun Shell(
                             }
                         },
                     ) { Text("Connect Google account") }
-                }
-                is Ui.NeedsLedger -> {
-                    Text(state.email)
-                    Text("Choose the existing Trip Ledger spreadsheet.")
-                    Button(onClick = { launchPicker() }) { Text("Choose existing ledger") }
                 }
                 is Ui.Failed -> {
                     Text(state.message)
