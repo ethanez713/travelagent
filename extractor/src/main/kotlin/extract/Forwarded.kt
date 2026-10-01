@@ -6,11 +6,11 @@ import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
 
 /**
- * Forwarding is the named path for a companion's bookings (SPEC.md S8), and it breaks every
+ * Forwarding is the named path for a companion's bookings, and it breaks every
  * sender-keyed mechanism at once: the envelope sender becomes the forwarder, so `Providers`
  * misses, `Ignored Senders` misses, and the structural query scores the wrong headers. So the
  * chain runs against the innermost message with its original sender restored, before anything
- * else looks at it (DATA-MODEL.md §6).
+ * else looks at it.
  */
 object Forwarded {
 

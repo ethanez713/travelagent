@@ -63,7 +63,7 @@ object BookingComRule : VendorRule {
                 provider = provider,
                 confirmation = CONFIRMATION.find(text)?.groupValues?.get(1),
                 // A check-in is a date; the bracketed window beside it is the property's
-                // reception hours, not a time the guest committed to (SPEC.md §03 "Time").
+                // reception hours, not a time the guest committed to.
                 start = WallTime.date(checkIn),
                 end = checkOut?.let(WallTime::date),
                 fromName = listOfNotNull(property, city).distinct().joinToString(", ").takeIf { it.isNotEmpty() },

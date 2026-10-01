@@ -2,7 +2,7 @@ package ledger
 
 import java.util.zip.GZIPInputStream
 
-/** One row of the `Places` tab (DATA-MODEL.md §2). */
+/** An airport or other place a reservation names, with the zone its wall times are in. */
 data class Place(
     val placeId: String,
     val name: String,
@@ -20,7 +20,7 @@ data class Place(
 
 /**
  * Place identity, so continuity checks compare ids rather than strings — `Denver` against `DEN`
- * against `Denver International` by name invents gaps and misses real ones (DATA-MODEL.md §2).
+ * against `Denver International` by name invents gaps and misses real ones.
  *
  * Resolution order is **exact airport code, then exact alias or name, then nothing**. Geographic
  * proximity is deliberately not in the path: it would need coordinates on every place to save a

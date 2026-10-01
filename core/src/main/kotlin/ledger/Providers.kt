@@ -1,6 +1,6 @@
 package ledger
 
-/** One row of the `Providers` tab (DATA-MODEL.md §2). */
+/** A vendor, as many sender domains and printed names resolve to it. */
 data class Provider(
     val providerId: String,
     val displayName: String,
@@ -10,8 +10,7 @@ data class Provider(
 )
 
 /**
- * Sender domain and parsed vendor name to one `provider_id`, per SPEC.md §03 "Why `provider_id`
- * and not the sender domain".
+ * Sender domain and parsed vendor name to one `provider_id`.
  *
  * Normalisation is derivation first and a table second. The registrable domain already collapses
  * every ESP subdomain a chain sends through — `acn.amtrak.com`, `enews.united.com` and
@@ -100,7 +99,7 @@ class ProviderDirectory(val providers: List<Provider>) {
 
         /**
          * Seeded at sheet creation and editable from there on. Every row is a vendor this
-         * mailbox was measured to use (docs/MEASUREMENT.md) whose mail derivation alone would key
+         * mailbox was measured to use whose mail derivation alone would key
          * under more than one id.
          */
         val BUILT_IN = listOf(

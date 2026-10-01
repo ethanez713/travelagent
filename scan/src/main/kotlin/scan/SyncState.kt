@@ -8,8 +8,8 @@ import java.nio.file.Path
 import java.time.Instant
 
 /**
- * Per-account Gmail `historyId`, so the next scan reads only what arrived since the last one
- * (SPEC.md §04). A missing file is a first sync, not an error.
+ * Per-account Gmail `historyId`, so the next scan reads only what arrived since the last one.
+ * A missing file is a first sync, not an error.
  */
 class SyncState(private val path: Path) {
 

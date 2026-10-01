@@ -24,7 +24,7 @@ data class ScanSummary(
     /**
      * Messages that looked like travel and yielded nothing. Reported ledger-wide and never per
      * trip: a stub's only date is when the mail arrived, so scoring it against a trip window
-     * would file a flight booked in March under March (SPEC.md §04).
+     * would file a flight booked in March under March.
      */
     val unreadable: Int,
     val failures: List<String>,
@@ -35,7 +35,7 @@ data class ScanSummary(
     /** Whether this ran over the label queue, where your labelling outranks the scorer. */
     val manualQueue: Boolean = false,
     val reservations: List<Reservation>,
-    /** Stub rows for messages that scored as travel and yielded nothing (SPEC.md §04). */
+    /** Stub rows for messages that scored as travel and yielded nothing. */
     val stubs: List<Reservation> = emptyList(),
     /** Message ids looked at this run, so a stub the scorer no longer wants can be retired. */
     val examined: Set<String> = emptySet(),
@@ -63,7 +63,7 @@ class Scanner(
          * You labelled it, so it is travel and the scorer does not overrule you — and an
          * earlier scan having already looked at it does not skip it. Under `gmail.readonly`
          * the label cannot be cleared, so without both, labelling a message the scan has
-         * already seen and scored low achieves nothing at all (SPEC.md §04).
+         * already seen and scored low achieves nothing at all.
          */
         manualQueue: Boolean = false,
         incremental: Boolean = true,

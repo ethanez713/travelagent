@@ -6,7 +6,7 @@ import kotlin.test.assertNull
 
 /**
  * The airport table is the project's only timezone source, so this is where a wall time stops
- * being ambiguous — SPEC.md §03 "Time", and the Phase 1 limit the README states.
+ * being ambiguous: a train or a hotel resolves to no zone until its place does.
  */
 class PlacedReservationTest {
 

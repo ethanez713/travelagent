@@ -1,14 +1,14 @@
 package ledger
 
 /**
- * The server-side filter, per SPEC.md §04.
+ * The server-side filter.
  *
  * `messages.list?q=` costs the same 5 quota units whatever it excludes, and every message it
  * excludes is 20 units of `messages.get` unspent — which is what makes a twelve-month window
  * affordable at all.
  *
- * §04 treats a structural filter and a sender allowlist as competing bets and takes the
- * structural one, because an allowlist can only find vendors already thought of. Measured
+ * A structural filter looks like the better bet than a sender allowlist, because an allowlist
+ * can only find vendors already thought of. Measured
  * against a real mailbox the structural filter alone admitted **51 of 292** messages from
  * travel vendors — Amtrak sent 42 and not one matched, because its subjects use none of those
  * words. They are not competing bets: the structural half discovers vendors nobody listed, the
@@ -84,7 +84,7 @@ object CandidateQuery {
         return "newer_than:${months}m AND ($shape)"
     }
 
-    /** The manual queue: a label you apply in Gmail, read but never written (SPEC.md §04). */
+    /** The manual queue: a label you apply in Gmail, read but never written. */
     const val MANUAL_LABEL = "TripLedger/inbox"
 
     fun forLabel(label: String = MANUAL_LABEL) = "label:$label"

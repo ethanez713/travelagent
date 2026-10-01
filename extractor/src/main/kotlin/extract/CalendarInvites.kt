@@ -6,7 +6,7 @@ import ledger.ParsedReservation
 import ledger.ReservationType
 
 /**
- * L2 — `text/calendar` attachments (SPEC.md S3).
+ * L2 — `text/calendar` attachments.
  *
  * A vendor attaching an invite has already parsed its own booking into start, end, title and
  * location, and `TZID` carries a real IANA zone, which L1 cannot recover from an ISO offset.

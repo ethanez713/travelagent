@@ -18,8 +18,8 @@ import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.TimeUnit
 
 /**
- * A throwaway loopback flow for the Phase 1 harness. AppAuth-Android replaces it in Phase 2
- * (SPEC.md §07); nothing else in the tool knows how a token was obtained.
+ * A loopback consent flow for the laptop harness; the phone uses AppAuth. Nothing else in the
+ * tool knows how a token was obtained.
  *
  * PKCE is used even though a desktop client also sends a secret, because a client secret shipped
  * in an installed app is not a secret and the code exchange is what actually needs binding.
@@ -132,7 +132,7 @@ object OAuth {
 /**
  * Re-consent is a routine path, not an error state: Google revokes a refresh token after six
  * months of non-use and on a password change, and a travel app can plausibly go six months
- * untouched between trips (SPEC.md S1).
+ * untouched between trips.
  */
 class ReAuthRequired(message: String) : IllegalStateException(message)
 

@@ -21,7 +21,7 @@ data class VEvent(val properties: List<ICalProperty>) {
 
 /**
  * The subset of RFC 5545 that a booking confirmation actually uses. ical4j is far too heavy for
- * this (SPEC.md S3 L2), and the parts that matter are line unfolding, property parameters, text
+ * this, and the parts that matter are line unfolding, property parameters, text
  * escaping and the three date forms.
  */
 object ICalendar {

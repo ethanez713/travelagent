@@ -83,7 +83,7 @@ class SoftMatchTest {
         val result = ingest(mine, hers)
 
         assertEquals(2, result.reservations.size)
-        assertTrue(result.candidates.isEmpty(), "each reference is its own booking (SPEC.md §03)")
+        assertTrue(result.candidates.isEmpty(), "each reference is its own booking")
     }
 
     @Test

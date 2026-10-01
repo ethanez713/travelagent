@@ -12,7 +12,7 @@ import kotlin.test.assertTrue
 /**
  * The label is the only manual path in V1 and the app cannot clear it: under `gmail.readonly`
  * a labelled message stays labelled, so everything that would otherwise quietly drop it has to
- * give way (SPEC.md §04).
+ * give way.
  */
 class LabelQueueTest {
 

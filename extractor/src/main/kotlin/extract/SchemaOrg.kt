@@ -19,7 +19,7 @@ import java.time.format.DateTimeParseException
  * Maps Google's Gmail markup vocabulary onto the ledger's own types.
  *
  * A taxi is deliberately `other` rather than `car`: `car` means a rental in the key derivation
- * table (SPEC.md §03), and letting a ride to the airport satisfy `outbound_travel` would be a
+ * table, and letting a ride to the airport satisfy `outbound_travel` would be a
  * false positive in exactly the direction the readiness engine must not fail.
  */
 object SchemaOrg {
@@ -192,8 +192,8 @@ object SchemaOrg {
     }
 
     /**
-     * A complete parse reads `confirmed`; anything partial reads `review` so it lands in triage
-     * (SPEC.md §04). "Complete" is per type because the types carry different required fields.
+     * A complete parse reads `confirmed`; anything partial reads `review` so it lands in triage.
+     * "Complete" is per type because the types carry different required fields.
      */
     private fun confidenceOf(r: ParsedReservation): ParseConfidence {
         val complete = when (r.type) {
@@ -227,7 +227,7 @@ object SchemaOrg {
 
     /**
      * A zone-bearing `Z` timestamp keeps `UTC` as its zone; a numeric offset keeps none, because
-     * an offset cannot be turned back into an IANA zone (SPEC.md §03 "Time").
+     * an offset cannot be turned back into an IANA zone.
      */
     fun parseTime(raw: String): WallTime? {
         val text = raw.trim()

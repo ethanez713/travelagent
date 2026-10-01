@@ -33,7 +33,7 @@ import java.time.LocalDate
 import kotlin.system.exitProcess
 
 private const val USAGE = """
-Trip Ledger — dev harness (docs/SPEC.md)
+Trip Ledger — dev harness
 
   auth       [--account <email>]  Consent one Google account and store its refresh token
   accounts                        List the accounts already authorised
@@ -132,7 +132,7 @@ private fun session(requestedAccount: String?): Session {
 private fun auth(args: Args) {
     val client = requireClient()
     println("Opening Google's consent screen. Scopes: ${OAuth.SCOPES.joinToString(", ")}")
-    println("An unverified app warning is expected — see SPEC.md §00.")
+    println("An unverified app warning is expected; the client is unverified by design.")
 
     val response = OAuth.consent(client, plainHttp, ::openBrowser)
     val refreshToken = response.refreshToken

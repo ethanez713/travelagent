@@ -16,7 +16,7 @@ import ledger.ReservationType
  * ```
  *
  * There is no booking reference anywhere in the message, so these rows key on the fallback —
- * type, provider, start and place — which is exactly the case §03's fallback key exists for.
+ * type, provider, start and place — which is exactly the case the fallback key exists for.
  */
 object AirbnbRule : VendorRule {
 

@@ -4,8 +4,7 @@ import java.time.temporal.ChronoUnit
 import kotlin.math.abs
 
 /**
- * The ways one booking ends up in two rows despite the key scheme, per DATA-MODEL.md §6
- * "Soft matches are raised, never applied".
+ * The ways one booking ends up in two rows despite the key scheme.
  *
  * All are raised and none is applied. The evidence genuinely cannot be told from two separate
  * bookings without a person, and guessing wrong in either direction is worse than asking: a
@@ -99,7 +98,7 @@ object SoftMatch {
     /**
      * The same flight described two ways. A bare barcode scan carries no PNR, so it cannot key
      * onto the confirmation email for the flight it is a pass for; two *confirmations* that
-     * disagree are two travellers on separate PNRs and stay two rows, which is what §03 wants.
+     * disagree are two travellers on separate PNRs and stay two rows.
      */
     private fun differentEvidence(signal: Reservation, row: Reservation): MergeCandidate? {
         if (signal.type != ReservationType.FLIGHT || row.type != ReservationType.FLIGHT) return null

@@ -13,7 +13,7 @@ import java.time.Instant
  *
  * This is the population that ranks which L5 rules to write next: senders whose mail is
  * repeatedly travel and repeatedly not fully parsed. `Ignored Senders` cannot answer that
- * question — a suppressed sender stops reaching the funnel, so its count freezes (SPEC.md §04).
+ * question — a suppressed sender stops reaching the funnel, so its count freezes.
  *
  * It records shape, never content: a sender domain, counts, enum values. No subjects, no
  * confirmation codes, no addresses.
@@ -35,7 +35,7 @@ data class ScanEvent(
     /**
      * Attachment media types decide whether an unparsed message is rescuable and by which
      * layer: a boarding pass or `.pkpass` is L3, a bare PDF receipt is usually not travel at
-     * all and is evidence the candidate query is too broad (SPEC.md §04).
+     * all and is evidence the candidate query is too broad.
      */
     val attachmentTypes: List<String> = emptyList(),
     /** What the candidate scorer made of it, so a threshold is tuned from the log. */

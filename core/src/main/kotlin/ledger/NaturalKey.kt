@@ -1,7 +1,7 @@
 package ledger
 
 /**
- * Dedup keys, per SPEC.md §03 "Key derivation".
+ * Dedup keys.
  *
  * A parse yields every key it can support, not one, and a row answers to the union of the keys
  * of every message that reached it. That is what makes two messages about one booking converge:

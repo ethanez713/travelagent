@@ -18,7 +18,7 @@ data class IngestResult(
 )
 
 /**
- * The one funnel every signal lands in, per DATA-MODEL.md §6 "Ingest and dedup".
+ * The one funnel every signal lands in.
  *
  * Nothing is deleted and nothing is auto-merged. A parse whose keys reach exactly one row
  * updates it and unions its keys on; a parse whose keys reach several is real ambiguity that
@@ -40,8 +40,8 @@ object Ingest {
             when (matched.size) {
                 /*
                  * A soft match raises a candidate and still creates the row. Unlike the
-                 * ambiguous case below, the signal is evidence no existing row holds, and §04
-                 * is that every signal lands in the sheet — dropping it here would lose a
+                 * ambiguous case below, the signal is evidence no existing row holds, and every
+                 * signal lands in the ledger — dropping it here would lose a
                  * booking outright, where writing it costs a row a person can merge away.
                  */
                 0 -> {

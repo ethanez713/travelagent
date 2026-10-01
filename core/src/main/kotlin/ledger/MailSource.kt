@@ -4,7 +4,7 @@ import java.time.Instant
 
 data class MailQuery(
     val accountId: String,
-    /** Gmail search syntax; the same string works against IMAP's `X-GM-RAW` (SPEC.md S1). */
+    /** Gmail search syntax; the same string works against IMAP's `X-GM-RAW`. */
     val query: String,
     val maxResults: Int = 500,
 )
@@ -26,7 +26,7 @@ class CursorExpired(val accountId: String, val cursor: String) :
     IllegalStateException("history cursor expired for $accountId")
 
 /**
- * The seam that makes assumption A1 a configuration detail rather than a rewrite (SPEC.md S1):
+ * The seam that makes assumption A1 a configuration detail rather than a rewrite:
  * if a refresh token turns out to expire at day seven, an IMAP implementation drops in here.
  */
 interface MailSource {

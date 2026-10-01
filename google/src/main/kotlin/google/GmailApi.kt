@@ -86,16 +86,16 @@ data class GmailHistoryAdded(
 )
 
 /**
- * The Gmail half of `MailSource` (SPEC.md S1).
+ * The Gmail half of `MailSource`.
  *
  * Enumeration is cheap and fetching is not — `messages.list` costs 5 quota units for up to 500
  * ids while `messages.get` costs 20 per message — so the query does the filtering server-side
- * and the caller decides how many survivors to fetch (SPEC.md §04).
+ * and the caller decides how many survivors to fetch.
  */
 class GmailApiSource(
     private val api: GmailApi,
     /**
-     * SPEC.md §04 budgets 6,000 quota units a minute and five `messages.get` a second. Measured
+     * Google documents 6,000 quota units a minute and five `messages.get` a second. Measured
      * against a real mailbox, refusals began at roughly 3,900 units in a sliding minute while
      * fetching 4.47 a second, so the practical ceiling is below the documented one. Pacing
      * under the observed breaking point is cheaper than the retries it avoids. Three a second

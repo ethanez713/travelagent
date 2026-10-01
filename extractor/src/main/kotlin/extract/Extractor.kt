@@ -38,7 +38,7 @@ data class Extraction(
 
 /**
  * L1 — schema.org markup the vendor already embedded, in either of the two forms Google's Gmail
- * markup programme accepts. Expect it to carry flights and to miss most hotels (SPEC.md S3).
+ * markup programme accepts. Expect it to carry flights and to miss most hotels.
  */
 object StructuredMarkup : ExtractionLayer {
 
@@ -64,7 +64,7 @@ object StructuredMarkup : ExtractionLayer {
 
 /**
  * Layers run in order and the first one to produce anything wins, so a vendor's own markup is
- * never second-guessed by a heuristic written later (SPEC.md §06 `ingest`).
+ * never second-guessed by a heuristic written later.
  */
 class ExtractorChain(private val layers: List<ExtractionLayer>) {
 

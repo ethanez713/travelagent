@@ -20,7 +20,7 @@ data class CandidateVerdict(
 
 /**
  * Decides whether a message that produced no reservation is nonetheless travel, and so becomes
- * an `unparsed` + `untriaged` stub row (§04).
+ * an `unparsed` + `untriaged` stub row.
  *
  * Deliberately greedy, because the two errors are not symmetric: a false positive is one row
  * you reject and a sender the app remembers, while a false negative is a booking you are never
@@ -31,7 +31,7 @@ data class CandidateVerdict(
  */
 object CandidateScorer {
 
-    /** Tuned against a real mailbox to land near twenty stub rows a week (SPEC.md §04). */
+    /** Tuned against a real mailbox to land near twenty stub rows a week. */
     const val THRESHOLD = 4
 
     private val BOOKING_WORDS = Regex(

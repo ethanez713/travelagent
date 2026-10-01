@@ -5,12 +5,12 @@ import extract.MimeDocument
 import ledger.ParsedReservation
 
 /**
- * L5 — one hand-written rule per vendor, per SPEC.md S3.
+ * L5 — one hand-written rule per vendor.
  *
  * Chosen by evidence, never speculatively: each rule here exists because that sender's mail was
  * measured as travel this extractor could not read. Rail and lodging were at 0% and 20% recall
- * against travel known to have happened (docs/MEASUREMENT.md), which is what S3 calls the standing
- * exception — hotel mail carries no markup, so a rule family is needed before any measurement.
+ * against travel known to have happened — hotel and rail mail carry no markup, so their rules
+ * were written as a family before any one sender dominated.
  */
 interface VendorRule {
     val provider: String

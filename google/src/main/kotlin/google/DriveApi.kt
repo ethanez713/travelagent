@@ -21,7 +21,7 @@ import retrofit2.http.Query
 
 /**
  * `drive.file` sees only files this client created, which is exactly the set being looked for —
- * the app creates the folder, the ledger and every uploaded ticket (SPEC.md S4).
+ * the app creates the folder, the ledger and every uploaded ticket.
  */
 interface DriveApi {
     @GET("drive/v3/files")

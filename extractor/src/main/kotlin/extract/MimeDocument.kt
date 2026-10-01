@@ -26,7 +26,7 @@ data class MimeDocument(
     /** `text/calendar` bodies and `.ics` attachments, decoded — the input to L2. */
     val calendarParts: List<String>,
     val attachments: List<MimeAttachment>,
-    /** Whole messages carried as `message/rfc822` parts — what a forward attaches (§06). */
+    /** Whole messages carried as `message/rfc822` parts — what a forward attaches. */
     val embedded: List<MimeDocument> = emptyList(),
 ) {
     /**
@@ -91,7 +91,7 @@ data class MimeDocument(
          * The message as everything downstream should see it: **a forward is unwrapped here**,
          * so `from`, `subject` and `date` are the original vendor's and not the forwarder's.
          * Doing it at the boundary is what keeps it from having to be remembered at each of the
-         * sender-keyed mechanisms it would otherwise break (DATA-MODEL.md §6).
+         * sender-keyed mechanisms it would otherwise break.
          *
          * Parsing is permissive on purpose: real bulk mail from booking systems violates the
          * MIME grammar routinely, and a strict parser turns a recoverable message into nothing.
