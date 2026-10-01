@@ -80,8 +80,10 @@ object TripClusterer {
                 val end = minOf(r.dateSpan!!.endInclusive, current.plusDays(maxTripDays))
                 windows += current..end
                 openStart = null
-            } else if (departsHome(r, cities)) {
-                // Leaving home again proves you came back by a way nothing booked.
+            } else if (start > current && departsHome(r, cities)) {
+                // Leaving home again on a later day proves you came back by a way nothing booked.
+                // Same-day legs carry no order when their times went unparsed, and a duplicate
+                // of the outbound leaves home too, so neither may split the trip.
                 windows += current..maxOf(current, start.minusDays(1))
                 openStart = start
             }

@@ -101,7 +101,9 @@ data class Dashboard(
             return TripView(
                 trip = trip,
                 suggested = suggested,
-                start = span.start,
+                // A trip begins by its first booking at the latest; an unknown end stays unknown,
+                // because a missing way home is what the checklist is there to show.
+                start = span.start ?: members.mapNotNull { it.effective().dateSpan?.start }.minOrNull(),
                 end = span.end,
                 members = members,
                 background = backgroundIn(ledger, span),

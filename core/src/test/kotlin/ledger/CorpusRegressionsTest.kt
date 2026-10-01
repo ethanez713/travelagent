@@ -84,6 +84,16 @@ class CorpusRegressionsTest {
     }
 
     @Test
+    fun `same-day legs in any order, or duplicated, stay one trip`() {
+        val onward = reservation(flight("TP", "7435", "2026-08-09T00:00", "S", from = "LIS", to = "MAD"), "m1")
+        val outbound = reservation(flight("TP", "263", "2026-08-09T00:00", "S", from = "MDW", to = "LIS"), "m2")
+        val copy = reservation(flight("TP", "263", "2026-08-09T00:00", "T", from = "MDW", to = "LIS"), "m3")
+        val stay = reservation(lodging(checkIn = "2026-08-13", checkOut = "2026-08-15"), "m4")
+        val trips = TripClusterer.suggest(listOf(onward, outbound, copy, stay), PlaceDirectory.airports, cities = home)
+        assertEquals(listOf(4), trips.map { it.members.size })
+    }
+
+    @Test
     fun `a past trip filed from its bookings still catches its return from the inbox`() {
         val out = reservation(flight("WN", "5286", "2026-08-23T10:55", "N", from = "ORD", to = "PDX"), "m1")
         val back = reservation(flight("WN", "3283", "2026-09-28T17:20", "B", from = "PDX", to = "ORD"), "m2")
