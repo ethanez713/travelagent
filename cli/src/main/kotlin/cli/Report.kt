@@ -1,17 +1,16 @@
 package cli
 
 import ledger.CandidateQuery
-import ledger.ChecklistItem
+import ledger.label
 import ledger.Dashboard
 import ledger.InboxItem
 import ledger.ItemResult
 import ledger.Ledger
-import ledger.Reservation
+import ledger.oneLine
 import ledger.TripView
 import scan.ParseQueue
 import scan.ScanSummary
 import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 /**
  * What a scan found, and the dashboard the phone will show. The dashboard text lands in chat
@@ -21,7 +20,6 @@ import java.util.Locale
 object Report {
 
     private val MONTH_DAY: DateTimeFormatter = DateTimeFormatter.ofPattern("MM-dd")
-    private val CODE = Regex("""\(([A-Za-z]{3})\)""")
 
     fun scan(summary: ScanSummary): String = buildString {
         appendLine("Scan  ${summary.account}")
@@ -99,17 +97,10 @@ object Report {
             ItemResult.State.NOT_NEEDED -> "not needed"
             ItemResult.State.HANDLED -> "handled"
         }
-        val label = when (result.item) {
-            ChecklistItem.GETTING_THERE -> "getting there"
-            ChecklistItem.GETTING_BACK -> "getting back"
-            ChecklistItem.BEDS -> "a bed every night"
-            ChecklistItem.CONNECTIONS -> "connections"
-            ChecklistItem.GETTING_AROUND -> "getting around"
-            null -> result.detail
-        }
+        val label = result.item?.label ?: result.detail
         val rest = when {
             result.item == null -> ""
-            result.evidence.isNotEmpty() -> result.evidence.joinToString("; ") { describe(it) }
+            result.evidence.isNotEmpty() -> result.evidence.joinToString("; ") { it.oneLine() }
             else -> result.detail
         }
         val columns = "${state.padEnd(8)} ${label.padEnd(16)}"
@@ -121,35 +112,9 @@ object Report {
             val where = item.proposed?.let { trip ->
                 if (item.proposedIsSuggested) "${trip.name} (suggested)" else trip.name
             } ?: "?"
-            "${describe(item.reservation)}  → $where"
+            "${item.reservation.oneLine()}  → $where"
         }
         is InboxItem.Change ->
-            "${item.candidate.reason.wire}  ${describe(item.older)}  →  ${describe(item.newer)}"
-    }
-
-    private fun describe(reservation: Reservation): String {
-        val parsed = reservation.effective().parsed
-        val who = listOfNotNull(
-            parsed.carrierCode?.trim()?.takeIf { it.isNotEmpty() }
-                ?: parsed.provider?.trim()?.takeIf { it.isNotEmpty() },
-            parsed.serviceNumber?.trim()?.takeIf { it.isNotEmpty() },
-        ).joinToString(" ")
-        val from = place(parsed.fromName)
-        val to = place(parsed.toName)
-        val route = when {
-            from != null && to != null -> "$from→$to"
-            else -> from ?: to
-        }
-        val date = (parsed.start ?: parsed.end)?.date?.toString()
-        return listOfNotNull(who.takeIf { it.isNotEmpty() }, route, date)
-            .joinToString(" ")
-            .ifBlank { parsed.type.wire }
-    }
-
-    private fun place(name: String?): String? {
-        val text = name?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-        CODE.find(text)?.groupValues?.get(1)?.let { return it.uppercase(Locale.ROOT) }
-        if (text.length == 3 && text.all { it.isLetter() }) return text.uppercase(Locale.ROOT)
-        return text
+            "${item.candidate.reason.wire}  ${item.older.oneLine()}  →  ${item.newer.oneLine()}"
     }
 }
