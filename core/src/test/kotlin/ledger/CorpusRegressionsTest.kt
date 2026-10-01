@@ -61,6 +61,20 @@ class CorpusRegressionsTest {
     }
 
     @Test
+    fun `a drive between two places in one region is not a missing connection`() {
+        val regional = Cities(PlaceDirectory.airports, listOf("Chicago"),
+            listOf(Region("Pacific Northwest", listOf("SEA", "PDX", "PAE"))))
+        val legs = listOf(
+            reservation(flight("WN", "3581", "2026-11-21T09:00", "A", from = "ORD", to = "PDX"), "m1"),
+            reservation(flight("DL", "7461", "2026-11-28T15:18", "B", from = "PAE", to = "LGA"), "m2"),
+            reservation(train("55", "2026-12-03", "New York, NY", "Chicago, IL", "C"), "m3"),
+        )
+        val trip = Trip("Thanksgiving", null, null)
+        val connections = Checklist.evaluate(trip, legs, regional).items.single { it.item == ChecklistItem.CONNECTIONS }
+        assertEquals(ItemResult.State.DONE, connections.state)
+    }
+
+    @Test
     fun `a trip whose only leg comes home is named for where it left from`() {
         val back = reservation(flight("WN", "3283", "2026-09-28T18:00", "X", from = "PDX", to = "ORD"))
         assertEquals("2026-09 Portland",

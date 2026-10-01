@@ -129,4 +129,7 @@ object Actions {
 
     fun setHome(ledger: Ledger, homePlaces: List<String>): Ledger =
         ledger.copy(settings = ledger.settings.copy(homePlaces = homePlaces))
+
+    fun setRegions(ledger: Ledger, regions: List<Region>): Ledger =
+        ledger.copy(settings = ledger.settings.copy(regions = regions))
 }

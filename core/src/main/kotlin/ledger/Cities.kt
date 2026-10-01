@@ -7,10 +7,17 @@ import java.util.Locale
  * A metro code resolves to its metro rather than the airport table's municipality, because
  * Dulles and Baltimore are not "not Washington".
  */
-class Cities(val places: PlaceDirectory, home: List<String>) {
+class Cities(val places: PlaceDirectory, home: List<String>, regions: List<Region> = emptyList()) {
     val home: List<String> = home.map { it.trim() }.filter { it.isNotEmpty() }
 
-    fun cityOf(name: String?): String? {
+    private val regionOf: Map<String, String> = regions.flatMap { region ->
+        region.places.mapNotNull(::placeCity).map { it to region.name.trim().lowercase(Locale.ROOT) }
+    }.toMap()
+
+    /** A place in one of your regions is that region: you move within it without a booking. */
+    fun cityOf(name: String?): String? = placeCity(name)?.let { regionOf[it] ?: it }
+
+    private fun placeCity(name: String?): String? {
         val text = name?.trim()?.takeIf { it.isNotEmpty() } ?: return null
         val code = statedCode(text)
         if (code != null) {

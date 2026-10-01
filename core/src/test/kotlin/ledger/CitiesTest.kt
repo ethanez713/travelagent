@@ -36,4 +36,13 @@ class CitiesTest {
         assertEquals("denver", cities.cityOf("Denver International Airport"))
         assertEquals("chicago", cities.cityOf("Chicago Midway International Airport"))
     }
+
+    @Test
+    fun `every place in a region, by code or by name, is the region`() {
+        val withRegion = Cities(PlaceDirectory.airports, listOf("Chicago"),
+            listOf(Region("Pacific Northwest", listOf("SEA", "PDX", "PAE"))))
+        assertEquals("pacific northwest", withRegion.cityOf("Portland, OR"))
+        assertEquals("pacific northwest", withRegion.cityOf("PAE"))
+        assertEquals("new york", withRegion.cityOf("LGA"))
+    }
 }

@@ -40,7 +40,14 @@ data class UnreadMail(
 }
 
 @Serializable
-data class Settings(val homePlaces: List<String> = emptyList())
+data class Settings(
+    val homePlaces: List<String> = emptyList(),
+    val regions: List<Region> = emptyList(),
+)
+
+/** Places you move between without booking anything — codes or city names. */
+@Serializable
+data class Region(val name: String, val places: List<String>)
 
 @Serializable
 data class Ledger(

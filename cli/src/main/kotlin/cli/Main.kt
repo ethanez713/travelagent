@@ -14,6 +14,7 @@ import ledger.MailSource
 import ledger.MessageOrigin
 import ledger.PlaceDirectory
 import ledger.ProviderDirectory
+import ledger.Region
 import ledger.Reservation
 import ledger.UnreadMail
 import okhttp3.OkHttpClient
@@ -49,6 +50,7 @@ Options for scan
   --max-messages <n>            Cap on messages fetched this run (default: 200)
   --today YYYY-MM-DD            The day absorb treats as today (default: today). dashboard too.
   --home CODE,…                 Home places, comma-separated. Sets settings.homePlaces.
+  --regions "Name=A,B;…"        Places you move between without booking. Sets settings.regions.
   --label                       Read the TripLedger/inbox label instead of the structural query.
                                 Labelling a message is an instruction, so every message it
                                 returns becomes a row whatever the scorer makes of it, and
@@ -284,10 +286,16 @@ private fun finish(summary: ScanSummary, file: LedgerFile, ledger: Ledger, args:
 }
 
 private fun withHome(ledger: Ledger, args: Args): Ledger {
-    val home = args.option("home") ?: return ledger
-    val places = home.split(',').map { it.trim() }.filter { it.isNotEmpty() }
-    return Actions.setHome(ledger, places)
+    val withHome = args.option("home")?.let { Actions.setHome(ledger, list(it)) } ?: ledger
+    val regions = args.option("regions") ?: return withHome
+    return Actions.setRegions(withHome, regions.split(';').mapNotNull { entry ->
+        val name = entry.substringBefore('=').trim()
+        val places = list(entry.substringAfter('=', ""))
+        if (name.isEmpty() || places.isEmpty()) null else Region(name, places)
+    })
 }
+
+private fun list(csv: String) = csv.split(',').map { it.trim() }.filter { it.isNotEmpty() }
 
 private fun today(args: Args): LocalDate =
     args.option("today")?.let(LocalDate::parse) ?: LocalDate.now()

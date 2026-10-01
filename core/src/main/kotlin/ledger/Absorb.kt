@@ -14,7 +14,7 @@ object Absorb {
             if (background && row.filing != Filing.BACKGROUND) row.copy(filing = Filing.BACKGROUND) else row
         }
         val updated = ledger.copy(reservations = reservations, unread = mergeUnread(ledger, stubs))
-        val cities = Cities(PlaceDirectory.airports, ledger.settings.homePlaces)
+        val cities = Cities(PlaceDirectory.airports, ledger.settings.homePlaces, ledger.settings.regions)
         return fileThePast(updated, today, cities)
     }
 

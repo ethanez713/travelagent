@@ -38,7 +38,7 @@ data class Dashboard(
 ) {
     companion object {
         fun of(ledger: Ledger, today: LocalDate, places: PlaceDirectory): Dashboard {
-            val cities = Cities(places, ledger.settings.homePlaces)
+            val cities = Cities(places, ledger.settings.homePlaces, ledger.settings.regions)
             val real = ledger.trips.map { trip ->
                 val members = ledger.reservations.filter { it.tripId == trip.id && it.filing == Filing.FILED }
                 view(trip, members, cities, ledger, trip.suggested)
