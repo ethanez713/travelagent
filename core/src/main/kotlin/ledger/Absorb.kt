@@ -33,7 +33,9 @@ object Absorb {
         if (loose.isNotEmpty()) {
             val taken = ledger.trips.map { it.name }.toSet()
             for (suggestion in TripClusterer.suggest(loose, cities.places, takenNames = taken, cities = cities)) {
-                val trip = suggestion.trip.copy(suggested = false)
+                // Planned dates are yours to set. A trip filed from its bookings takes its span
+                // from them, so one still missing its return can catch it from the inbox.
+                val trip = suggestion.trip.copy(suggested = false, startDate = null, endDate = null)
                 created += trip
                 suggestion.members.forEach { clustered[it.reservationId] = trip.id }
             }

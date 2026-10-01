@@ -75,6 +75,26 @@ class CorpusRegressionsTest {
     }
 
     @Test
+    fun `flying out of home again ends a trip whose way back was never booked`() {
+        val spain = reservation(flight("TP", "263", "2026-08-09T10:55", "S", from = "MDW", to = "LIS"), "m1")
+        val stay = reservation(lodging(checkIn = "2026-08-13", checkOut = "2026-08-15"), "m2")
+        val nextTrip = reservation(flight("WN", "5286", "2026-08-23T10:55", "N", from = "ORD", to = "PDX"), "m3")
+        val trips = TripClusterer.suggest(listOf(spain, stay, nextTrip), PlaceDirectory.airports, cities = home)
+        assertEquals(listOf(2, 1), trips.map { it.members.size })
+    }
+
+    @Test
+    fun `a past trip filed from its bookings still catches its return from the inbox`() {
+        val out = reservation(flight("WN", "5286", "2026-08-23T10:55", "N", from = "ORD", to = "PDX"), "m1")
+        val back = reservation(flight("WN", "3283", "2026-09-28T17:20", "B", from = "PDX", to = "ORD"), "m2")
+        val filed = Absorb.absorb(Ledger(settings = Settings(homePlaces = listOf("Chicago"))),
+            listOf(out, back), emptyList(), LocalDate.parse("2026-10-01"))
+        val item = Dashboard.of(filed, LocalDate.parse("2026-10-01"), PlaceDirectory.airports)
+            .inbox.filterIsInstance<InboxItem.File>().single()
+        assertEquals(filed.trips.single().id, item.proposed?.id)
+    }
+
+    @Test
     fun `a trip whose only leg comes home is named for where it left from`() {
         val back = reservation(flight("WN", "3283", "2026-09-28T18:00", "X", from = "PDX", to = "ORD"))
         assertEquals("2026-09 Portland",

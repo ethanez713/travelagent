@@ -80,6 +80,10 @@ object TripClusterer {
                 val end = minOf(r.dateSpan!!.endInclusive, current.plusDays(maxTripDays))
                 windows += current..end
                 openStart = null
+            } else if (departsHome(r, cities)) {
+                // Leaving home again proves you came back by a way nothing booked.
+                windows += current..maxOf(current, start.minusDays(1))
+                openStart = start
             }
         }
         val stillOpen = openStart
@@ -110,6 +114,9 @@ object TripClusterer {
 
     private fun leavesHome(r: Reservation, cities: Cities): Boolean =
         r.type.isLeg && !cities.isHome(r.parsed.toName)
+
+    private fun departsHome(r: Reservation, cities: Cities): Boolean =
+        r.type.isLeg && cities.isHome(r.parsed.fromName) && !cities.isHome(r.parsed.toName)
 
     private fun arrivesHome(r: Reservation, cities: Cities): Boolean =
         r.type.isLeg && cities.isHome(r.parsed.toName) && !cities.isHome(r.parsed.fromName)

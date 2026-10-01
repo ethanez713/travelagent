@@ -108,11 +108,13 @@ class AbsorbTest {
 
         val ledger = Absorb.absorb(Ledger(), listOf(outbound, returning), emptyList(), LocalDate.parse("2026-12-01"))
 
-        val planned = ledger.trips.single()
-        assertEquals("2026-11 Narita", planned.name)
-        assertEquals(LocalDate.parse("2026-11-03"), planned.startDate)
-        assertEquals(LocalDate.parse("2026-11-14"), planned.endDate)
-        assertFalse(planned.suggested)
-        assertTrue(ledger.reservations.all { it.filing == Filing.FILED && it.tripId == planned.id })
+        val filed = ledger.trips.single()
+        assertEquals("2026-11 Narita", filed.name)
+        assertEquals(null, filed.startDate)
+        val span = TripDates.of(filed, ledger.reservations, Cities(PlaceDirectory.airports, emptyList()))
+        assertEquals(LocalDate.parse("2026-11-03"), span.start)
+        assertEquals(LocalDate.parse("2026-11-14"), span.end)
+        assertFalse(filed.suggested)
+        assertTrue(ledger.reservations.all { it.filing == Filing.FILED && it.tripId == filed.id })
     }
 }
