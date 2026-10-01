@@ -35,7 +35,7 @@ object Absorb {
             for (suggestion in TripClusterer.suggest(loose, cities.places, takenNames = taken, cities = cities)) {
                 // Planned dates are yours to set. A trip filed from its bookings takes its span
                 // from them, so one still missing its return can catch it from the inbox.
-                val trip = suggestion.trip.copy(suggested = false, startDate = null, endDate = null)
+                val trip = suggestion.trip.copy(suggested = false, plannedStart = null, plannedEnd = null)
                 created += trip
                 suggestion.members.forEach { clustered[it.reservationId] = trip.id }
             }

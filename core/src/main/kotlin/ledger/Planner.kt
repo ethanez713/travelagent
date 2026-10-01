@@ -16,7 +16,7 @@ object Planner {
             compareByDescending<Ranked> { touches(r, it.trip, cities) }
                 .thenByDescending { it.realOverlap }
                 .thenByDescending { overlapDays(span, it.span) }
-                .thenBy { it.trip.startDate ?: it.span.start },
+                .thenBy { it.trip.plannedStart ?: it.span.start },
         ).firstOrNull()?.trip
     }
 
@@ -32,7 +32,7 @@ object Planner {
     private data class Window(val candidate: ClosedRange<LocalDate>, val real: ClosedRange<LocalDate>)
 
     private fun tripWindow(trip: Trip, ledger: Ledger, cities: Cities): Window? {
-        trip.span?.let { return Window(it, it) }
+        trip.plannedSpan?.let { return Window(it, it) }
         val members = ledger.reservations.filter { it.tripId == trip.id && it.filing == Filing.FILED }
         val dates = TripDates.of(trip, members, cities)
         val start = dates.start
@@ -41,11 +41,11 @@ object Planner {
             val closed = if (end < start) end..start else start..end
             return Window(closed, closed)
         }
-        if (start != null && trip.endDate == null) {
+        if (start != null && trip.plannedEnd == null) {
             val open = start..start.plusDays(TripClusterer.DEFAULT_MAX_TRIP_DAYS)
             return Window(open, start..start)
         }
-        if (end != null && trip.startDate == null) {
+        if (end != null && trip.plannedStart == null) {
             val open = end.minusDays(TripClusterer.DEFAULT_MAX_TRIP_DAYS)..end
             return Window(open, end..end)
         }

@@ -37,7 +37,7 @@ object TripClusterer {
         cities: Cities? = null,
     ): List<Suggestion> {
         val candidates = reservations
-            .filter { it.tripName == null && it.dateSpan != null && it.bookingStatus != BookingStatus.CANCELLED }
+            .filter { it.tripId == null && it.dateSpan != null && it.bookingStatus != BookingStatus.CANCELLED }
             .sortedBy { it.dateSpan!!.start }
 
         val clusters = if (cities != null && cities.home.isNotEmpty())

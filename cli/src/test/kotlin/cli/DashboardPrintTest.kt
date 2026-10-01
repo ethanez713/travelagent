@@ -46,8 +46,8 @@ class DashboardPrintTest {
             trips = listOf(
                 Trip(
                     name = "Portland",
-                    startDate = LocalDate.parse("2026-11-21"),
-                    endDate = null,
+                    plannedStart = LocalDate.parse("2026-11-21"),
+                    plannedEnd = null,
                     id = "trip_fixed",
                     destination = "Portland",
                 ),

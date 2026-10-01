@@ -12,7 +12,6 @@ class LedgerCodecTest {
             id = "trip_fixed",
             destination = "Portland",
             notes = "train week",
-            travelHandled = true,
             marks = mapOf(ChecklistItem.GETTING_AROUND to Mark(Mark.Kind.NOT_NEEDED, "walking")),
             customItems = listOf(CustomItem("c1", "passport", done = true)),
         )
@@ -29,11 +28,9 @@ class LedgerCodecTest {
             tripId = planned.id,
             filing = Filing.FILED,
             edits = mapOf(EditableField.TITLE to "Hello", EditableField.CONFIRMATION to "ZZZ"),
-            tripName = "Portland",
-            triageState = TriageState.ACCEPTED,
         )
         val ledger = Ledger(
-            settings = Settings(homePlaces = listOf("Chicago", "ORD")),
+            settings = Settings(homePlaces = listOf("Chicago", "ORD"), regions = listOf(Region("Pacific Northwest", listOf("SEA", "PDX")))),
             trips = listOf(planned),
             reservations = listOf(row),
             unread = listOf(

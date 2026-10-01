@@ -108,9 +108,6 @@ data class Reservation(
     /** Into `Places`. Null when the parse named somewhere the directory does not hold. */
     val fromPlaceId: String? = null,
     val toPlaceId: String? = null,
-    val tripName: String? = null,
-    /** Whether *you* have seen this row. Orthogonal to how it was derived. */
-    val triageState: TriageState = TriageState.UNTRIAGED,
     val tripId: String? = null,
     val filing: Filing = Filing.INBOX,
     val edits: Map<EditableField, String> = emptyMap(),
@@ -136,11 +133,6 @@ data class Reservation(
         for ((field, value) in edits) next = applyEdit(next, field, value)
         return copy(parsed = next)
     }
-
-    /** A stub is the scorer's opinion, not a fact, and only until you rule on it. */
-    val isUnreviewedStub: Boolean
-        get() = parsed.parseConfidence == ParseConfidence.UNPARSED &&
-            triageState == TriageState.UNTRIAGED
 
     companion object {
         fun of(
@@ -214,24 +206,26 @@ data class Reservation(
     }
 }
 
-/** One row of the Phase 1 `Trips` tab. The human owns every column. `startDate`/`endDate` are the planned dates. */
+/**
+ * A trip you planned, or one filed from its bookings. Planned dates are yours to set; a trip
+ * filed from its bookings has none, so its span follows them (docs/SPEC.md, Trip dates).
+ */
 @Serializable
 data class Trip(
     val name: String,
-    val startDate: LocalDate?,
-    val endDate: LocalDate?,
-    val travelHandled: Boolean = false,
+    val plannedStart: LocalDate? = null,
+    val plannedEnd: LocalDate? = null,
     val notes: String? = null,
-    /** Proposed by [TripClusterer] rather than read from a `Trips` row; never written back. */
+    /** Proposed by [TripClusterer] and shown, never stored. */
     val suggested: Boolean = false,
     val id: String = Ulid.tripId(),
     val destination: String? = null,
     val marks: Map<ChecklistItem, Mark> = emptyMap(),
     val customItems: List<CustomItem> = emptyList(),
 ) {
-    val span: ClosedRange<LocalDate>? get() {
-        val from = startDate ?: return null
-        val to = endDate ?: return null
+    val plannedSpan: ClosedRange<LocalDate>? get() {
+        val from = plannedStart ?: return null
+        val to = plannedEnd ?: return null
         return if (to < from) to..from else from..to
     }
 }

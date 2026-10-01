@@ -32,7 +32,7 @@ class TripClustererTest {
     fun `a round trip with no lodging joins by leg matching`() {
         val trips = suggest(outbound, back)
         assertEquals(1, trips.size)
-        assertEquals(java.time.LocalDate.parse("2026-11-14"), trips.single().trip.endDate)
+        assertEquals(java.time.LocalDate.parse("2026-11-14"), trips.single().trip.plannedEnd)
     }
 
     @Test
@@ -56,7 +56,7 @@ class TripClustererTest {
 
     @Test
     fun `reservations already on a trip are left alone`() {
-        val claimed = reservation(outbound).copy(tripName = "2026-11 Narita")
+        val claimed = reservation(outbound).copy(tripId = "trip_narita")
         assertTrue(TripClusterer.suggest(listOf(claimed), places).isEmpty())
     }
 

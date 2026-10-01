@@ -53,5 +53,4 @@ fun trip(
     name: String = "2026-11 Tokyo",
     start: String? = "2026-11-03",
     end: String? = "2026-11-14",
-    travelHandled: Boolean = false,
-) = Trip(name, start?.let(LocalDate::parse), end?.let(LocalDate::parse), travelHandled)
+) = Trip(name, start?.let(LocalDate::parse), end?.let(LocalDate::parse))

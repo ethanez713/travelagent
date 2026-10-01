@@ -8,8 +8,8 @@ object TripDates {
     fun of(trip: Trip, members: List<Reservation>, cities: Cities): Span {
         val active = activeMembers(members)
         val legs = travelLegs(active)
-        val start = legLeavingHome(legs, cities) ?: trip.startDate
-        val end = legReachingHome(legs, cities) ?: trip.endDate
+        val start = legLeavingHome(legs, cities) ?: trip.plannedStart
+        val end = legReachingHome(legs, cities) ?: trip.plannedEnd
         if (start != null || end != null) return Span(start, end)
         val spans = active
             .filter { it.effective().type != ReservationType.CAR }
@@ -33,7 +33,7 @@ data class TripChecklist(val items: List<ItemResult>)
 object Checklist {
     fun evaluate(trip: Trip, members: List<Reservation>, cities: Cities): TripChecklist {
         val active = activeMembers(members)
-        if (trip.startDate == null && trip.endDate == null && active.isEmpty()) return TripChecklist(emptyList())
+        if (trip.plannedStart == null && trip.plannedEnd == null && active.isEmpty()) return TripChecklist(emptyList())
         val span = TripDates.of(trip, members, cities)
         val legs = travelLegs(active)
         val standard = ChecklistItem.entries.map { item ->

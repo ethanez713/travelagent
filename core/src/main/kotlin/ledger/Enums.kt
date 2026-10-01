@@ -43,13 +43,6 @@ enum class ParseConfidence(override val wire: String) : WireEnum {
 }
 
 @Serializable
-enum class TriageState(override val wire: String) : WireEnum {
-    UNTRIAGED("untriaged"), ACCEPTED("accepted"), REJECTED("rejected");
-
-    companion object { fun of(wire: String) = parse(wire, entries.toTypedArray()) }
-}
-
-@Serializable
 enum class Precision(override val wire: String) : WireEnum {
     DATE("date"), DATETIME("datetime");
 
@@ -58,22 +51,6 @@ enum class Precision(override val wire: String) : WireEnum {
 
 enum class TripStatus(override val wire: String) : WireEnum {
     IDEA("idea"), DRAFT("draft"), BOOKED("booked");
-
-    companion object { fun of(wire: String) = parse(wire, entries.toTypedArray()) }
-}
-
-enum class Requirement(override val wire: String) : WireEnum {
-    OUTBOUND_TRAVEL("outbound_travel"), RETURN_TRAVEL("return_travel"),
-    LODGING_COVERAGE("lodging_coverage"), GROUND_TRANSPORT("ground_transport"),
-    TIME_OFF_REQUESTED("time_off_requested"), TIME_OFF_APPROVED("time_off_approved"),
-    TRAVEL_DOCUMENTS("travel_documents");
-
-    companion object { fun of(wire: String) = parse(wire, entries.toTypedArray()) }
-}
-
-enum class RequirementState(override val wire: String) : WireEnum {
-    SATISFIED("satisfied"), MISSING("missing"), UNKNOWN("unknown"),
-    AT_RISK("at_risk"), NOT_APPLICABLE("not_applicable");
 
     companion object { fun of(wire: String) = parse(wire, entries.toTypedArray()) }
 }

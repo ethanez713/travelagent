@@ -110,7 +110,7 @@ class AbsorbTest {
 
         val filed = ledger.trips.single()
         assertEquals("2026-11 Narita", filed.name)
-        assertEquals(null, filed.startDate)
+        assertEquals(null, filed.plannedStart)
         val span = TripDates.of(filed, ledger.reservations, Cities(PlaceDirectory.airports, emptyList()))
         assertEquals(LocalDate.parse("2026-11-03"), span.start)
         assertEquals(LocalDate.parse("2026-11-14"), span.end)
