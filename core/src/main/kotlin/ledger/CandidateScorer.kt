@@ -36,7 +36,7 @@ object CandidateScorer {
 
     private val BOOKING_WORDS = Regex(
         """\b(itinerary|boarding\s?pass|e-?ticket|reservation|confirmation|confirmed|booking|
-           |check-?in|check-?out)\b""".trimMargin(), RegexOption.IGNORE_CASE)
+           |check-?in|check-?out|receipt)\b""".trimMargin(), RegexOption.IGNORE_CASE)
 
     private val TRAVEL_NOUNS = Regex(
         """\b(flight|airline|airport|terminal|gate|train|rail|platform|coach|ferry|cruise|

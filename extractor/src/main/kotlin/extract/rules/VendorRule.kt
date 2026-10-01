@@ -33,7 +33,7 @@ object VendorRules : ExtractionLayer {
     override val name = "L5"
 
     val rules: List<VendorRule> = listOf(
-        AmtrakRule, SouthwestRule, UnitedRule, CapitalOneTravelRule,
+        AmtrakRule, SouthwestRule, UnitedRule, DeltaRule, CapitalOneTravelRule,
         BookingComRule, AirbnbRule, VrboRule, IhgRule, AvisRule, ExpediaRule,
     )
 

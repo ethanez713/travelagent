@@ -110,4 +110,14 @@ class CandidateScorerTest {
     fun `a calendar part alone is a candidate, since an invite is a booking by construction`() {
         assertTrue(verdict(calendar = true).isCandidate)
     }
+
+    @Test
+    fun `an airline's flight receipt is a candidate even when nothing in it parses`() {
+        assertTrue(verdict(subject = "Your Flight Receipt - JANE DOE 28NOV26", domain = "t.united.com").isCandidate)
+    }
+
+    @Test
+    fun `a receipt from a sender not known for travel is not a candidate on its subject alone`() {
+        assertFalse(verdict(subject = "Your receipt from Blue Bottle", domain = "squareup.com").isCandidate)
+    }
 }
