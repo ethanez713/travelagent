@@ -1,0 +1,241 @@
+package com.ezhou.travelagent.ui
+
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import java.util.Locale
+import ledger.Actions
+import ledger.BookingStatus
+import ledger.EditableField
+import ledger.ParseConfidence
+import ledger.ParsedReservation
+import ledger.Reservation
+import ledger.ReservationType
+import ledger.TripView
+import ledger.UnreadMail
+import ledger.WallTime
+import ledger.displayName
+import ledger.headline
+
+fun openLink(context: Context, link: String) {
+    try {
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link)))
+    } catch (_: ActivityNotFoundException) {
+        // No browser or Gmail to hand the link to; there is nothing else to open it with.
+    }
+}
+
+@Composable
+fun BookingScreen(reservation: Reservation, readOnly: Boolean, act: Act, onBack: () -> Unit) {
+    val context = LocalContext.current
+    var editing by remember { mutableStateOf<EditableField?>(null) }
+    val shown = reservation.effective()
+
+    Column(Modifier.fillMaxSize()) {
+        TopBar(reservation.headline(), onBack)
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = Space.gutter, end = Space.gutter, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(Space.sibling),
+        ) {
+            item { Value(shown.whenLine() + " · " + sourceLine(reservation), Ink.colors.body) }
+            item {
+                PaperCard {
+                    EditableField.entries.forEach { field ->
+                        ListRow(
+                            title = field.label,
+                            titleColor = Ink.colors.muted,
+                            trailing = {
+                                if (field in reservation.edits) Tag("edited")
+                                Value(shown.valueOf(field).ifBlank { "—" }, Ink.colors.heading, Modifier.widthIn(max = 210.dp))
+                            },
+                            onClick = if (readOnly) null else ({ editing = field }),
+                        )
+                    }
+                }
+            }
+            reservation.origin?.let { origin ->
+                item { AppButton("Open email", Modifier.fillMaxWidth()) { openLink(context, origin.link) } }
+            }
+        }
+    }
+
+    editing?.let { field ->
+        FieldSheet(reservation, field, act) { editing = null }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun FieldSheet(reservation: Reservation, field: EditableField, act: Act, onDismiss: () -> Unit) {
+    val id = reservation.reservationId
+    val options = when (field) {
+        EditableField.TYPE -> ReservationType.entries.map { it.name }
+        EditableField.STATUS -> BookingStatus.entries.map { it.name }
+        else -> null
+    }
+    var text by remember { mutableStateOf(reservation.effective().valueOf(field)) }
+    val timed = field == EditableField.START || field == EditableField.END
+    val valid = !timed || WallTime.parse(text) != null
+    Sheet(field.label, onDismiss) {
+        if (options != null) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.sibling)) {
+                options.forEach { option ->
+                    AppButton(
+                        option.lowercase(Locale.ROOT),
+                        kind = if (option.equals(text, ignoreCase = true)) ButtonKind.PRIMARY else ButtonKind.SECONDARY,
+                    ) {
+                        act { Actions.edit(it, id, field, option) }
+                        onDismiss()
+                    }
+                }
+            }
+        } else {
+            Field(
+                field.label,
+                text,
+                { text = it },
+                mono = timed || field == EditableField.CONFIRMATION,
+                placeholder = if (timed) TIME_HINT else "",
+                error = if (valid) null else "Use $DATE_HINT or $TIME_HINT",
+            )
+            AppButton("Save", Modifier.fillMaxWidth(), ButtonKind.PRIMARY, enabled = valid) {
+                act { Actions.edit(it, id, field, text.trim()) }
+                onDismiss()
+            }
+        }
+        if (field in reservation.edits) {
+            AppButton(
+                if (reservation.origin != null) "Reset to the email's value" else "Reset",
+                Modifier.fillMaxWidth(),
+            ) {
+                act { Actions.edit(it, id, field, null) }
+                onDismiss()
+            }
+        }
+    }
+}
+
+/** A booking entered by hand: on [tripId] when set, and settling [prefill] when it came from unread mail. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun BookingFormSheet(trips: List<TripView>, tripId: String?, prefill: UnreadMail?, act: Act, onDismiss: () -> Unit) {
+    var type by remember { mutableStateOf(ReservationType.FLIGHT) }
+    var title by remember { mutableStateOf(prefill?.subject.orEmpty()) }
+    var start by remember { mutableStateOf("") }
+    var end by remember { mutableStateOf("") }
+    var from by remember { mutableStateOf("") }
+    var to by remember { mutableStateOf("") }
+    var trip by remember { mutableStateOf(tripId) }
+    val startOk = WallTime.parse(start) != null
+    val endOk = end.isBlank() || WallTime.parse(end) != null
+    val stay = type == ReservationType.LODGING
+
+    Sheet("Add booking", onDismiss) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.sibling)) {
+            ENTERABLE.forEach { option ->
+                AppButton(
+                    option.wire,
+                    kind = if (option == type) ButtonKind.PRIMARY else ButtonKind.SECONDARY,
+                ) { type = option }
+            }
+        }
+        Field("Title", title, { title = it }, placeholder = if (stay) "Hotel Portland" else "WN 8169")
+        Row(horizontalArrangement = Arrangement.spacedBy(Space.sibling)) {
+            Field(if (stay) "Check-in" else "Departs", start, { start = it }, Modifier.weight(1f), mono = true,
+                placeholder = if (stay) DATE_HINT else TIME_HINT,
+                error = if (start.isBlank() || startOk) null else "Use $DATE_HINT")
+            Field(if (stay) "Check-out" else "Arrives", end, { end = it }, Modifier.weight(1f), mono = true,
+                placeholder = if (stay) DATE_HINT else TIME_HINT,
+                error = if (endOk) null else "Use $DATE_HINT")
+        }
+        if (!stay) {
+            Row(horizontalArrangement = Arrangement.spacedBy(Space.sibling)) {
+                Field("From", from, { from = it }, Modifier.weight(1f), placeholder = "ORD")
+                Field("To", to, { to = it }, Modifier.weight(1f), placeholder = "PDX")
+            }
+        }
+        if (tripId == null && trips.isNotEmpty()) {
+            Eyebrow("Trip")
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.sibling)) {
+                AppButton("Sort later", kind = if (trip == null) ButtonKind.PRIMARY else ButtonKind.SECONDARY) { trip = null }
+                trips.forEach { view ->
+                    AppButton(
+                        view.trip.displayName,
+                        kind = if (trip == view.trip.id) ButtonKind.PRIMARY else ButtonKind.SECONDARY,
+                    ) { trip = view.trip.id }
+                }
+            }
+        }
+        AppButton("Save", Modifier.fillMaxWidth(), ButtonKind.PRIMARY, enabled = title.isNotBlank() && startOk && endOk) {
+            val parsed = ParsedReservation(
+                type = type,
+                bookingStatus = BookingStatus.CONFIRMED,
+                title = title.trim(),
+                start = WallTime.parse(start),
+                end = WallTime.parse(end),
+                fromName = from.trim().takeIf { it.isNotEmpty() && !stay },
+                toName = to.trim().takeIf { it.isNotEmpty() && !stay },
+                parseConfidence = ParseConfidence.MANUAL,
+            )
+            act { Actions.addManual(it, parsed, trip, prefill?.messageKey) }
+            onDismiss()
+        }
+    }
+}
+
+private fun sourceLine(reservation: Reservation): String = when {
+    reservation.origin == null -> "entered by hand"
+    reservation.parsed.parseConfidence == ParseConfidence.REVIEW -> "read from email, check it"
+    else -> "read from email"
+}
+
+private val EditableField.label: String
+    get() = when (this) {
+        EditableField.TITLE -> "Title"
+        EditableField.TYPE -> "Type"
+        EditableField.STATUS -> "Status"
+        EditableField.START -> "Starts"
+        EditableField.END -> "Ends"
+        EditableField.FROM -> "From"
+        EditableField.TO -> "To"
+        EditableField.CONFIRMATION -> "Confirmation"
+        EditableField.PROVIDER -> "Provider"
+    }
+
+private fun Reservation.valueOf(field: EditableField): String = when (field) {
+    EditableField.TITLE -> parsed.title
+    EditableField.TYPE -> parsed.type.wire
+    EditableField.STATUS -> parsed.bookingStatus.wire
+    EditableField.START -> parsed.start?.render().orEmpty()
+    EditableField.END -> parsed.end?.render().orEmpty()
+    EditableField.FROM -> parsed.fromName.orEmpty()
+    EditableField.TO -> parsed.toName.orEmpty()
+    EditableField.CONFIRMATION -> parsed.confirmation.orEmpty()
+    EditableField.PROVIDER -> parsed.provider.orEmpty()
+}
+
+private val ENTERABLE = listOf(
+    ReservationType.FLIGHT, ReservationType.RAIL, ReservationType.BUS,
+    ReservationType.FERRY, ReservationType.LODGING, ReservationType.CAR,
+)
+private const val TIME_HINT = "2026-11-21T08:00"

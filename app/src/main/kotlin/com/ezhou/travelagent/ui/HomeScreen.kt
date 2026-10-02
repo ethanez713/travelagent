@@ -1,0 +1,283 @@
+package com.ezhou.travelagent.ui
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.work.WorkInfo
+import com.ezhou.travelagent.R
+import com.ezhou.travelagent.ScanWorker
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
+import ledger.Actions
+import ledger.Dashboard
+import ledger.ItemResult
+import ledger.TripView
+import ledger.brief
+import ledger.countdown
+import ledger.displayName
+
+private sealed interface HomeSheet {
+    data class Item(val trip: String, val item: String) : HomeSheet
+    data class Sort(val key: String) : HomeSheet
+    data class Pending(val trip: String) : HomeSheet
+    data object NewTrip : HomeSheet
+}
+
+@Composable
+fun HomeScreen(
+    dashboard: Dashboard,
+    homeUnset: Boolean,
+    scan: WorkInfo?,
+    today: LocalDate,
+    act: Act,
+    onTrip: (String) -> Unit,
+    onBooking: (String) -> Unit,
+    onUnread: () -> Unit,
+    onSettings: () -> Unit,
+) {
+    val context = LocalContext.current
+    var sheet by remember { mutableStateOf<HomeSheet?>(null) }
+    var pastOpen by rememberSaveable { mutableStateOf(false) }
+
+    Column(Modifier.fillMaxSize()) {
+        TopBar("Trips") {
+            IconAction(R.drawable.ic_refresh_cw, "Scan Gmail", enabled = !scan.isRunning) { ScanWorker.start(context) }
+            IconAction(R.drawable.ic_plus, "New trip") { sheet = HomeSheet.NewTrip }
+            IconAction(R.drawable.ic_settings, "Settings", onClick = onSettings)
+        }
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = Space.gutter, end = Space.gutter, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(Space.sibling),
+        ) {
+            item { ScanLine(scan) }
+            if (homeUnset) item { HomePrompt(act) }
+
+            if (dashboard.toSort.isNotEmpty()) {
+                item { Eyebrow("To sort", dashboard.toSort.size) }
+                item {
+                    PaperCard {
+                        dashboard.toSort.forEach { entry ->
+                            ListRow(
+                                title = entry.headline(),
+                                leading = { Glyph(typeIcon(entry.leadType())) },
+                                meta = entry.metaLine(),
+                                trailing = { Chevron() },
+                                onClick = { sheet = HomeSheet.Sort(entry.key) },
+                            )
+                        }
+                    }
+                }
+            }
+
+            item { Eyebrow("Upcoming", dashboard.upcoming.size) }
+            if (dashboard.upcoming.isEmpty()) {
+                item {
+                    PaperCard {
+                        Text("No trips planned.", style = Ink.type.body, color = Ink.colors.body)
+                        AppButton("New trip", Modifier.fillMaxWidth(), ButtonKind.PRIMARY) { sheet = HomeSheet.NewTrip }
+                    }
+                }
+            }
+            items(dashboard.upcoming, key = { it.key }) { view ->
+                TripCard(
+                    view = view,
+                    today = today,
+                    onOpen = { onTrip(view.key) },
+                    onItem = { item -> if (view.suggested) onTrip(view.key) else sheet = HomeSheet.Item(view.key, item.id) },
+                    onKeep = { act { Actions.acceptSuggestion(it, view.suggestion()) } },
+                    onPending = { sheet = HomeSheet.Pending(view.key) },
+                )
+            }
+
+            if (dashboard.past.isNotEmpty()) {
+                item { Eyebrow("Past", dashboard.past.size, expanded = pastOpen) { pastOpen = !pastOpen } }
+                if (pastOpen) {
+                    item {
+                        PaperCard {
+                            dashboard.past.forEach { view ->
+                                ListRow(
+                                    title = view.trip.displayName,
+                                    meta = "${view.dateLine(withYear = true)} · ${bookings(view.members.size)}",
+                                    trailing = { Chevron() },
+                                    onClick = { onTrip(view.key) },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (dashboard.unreadCount > 0) {
+                item {
+                    ListRow(
+                        title = "Unread travel mail",
+                        leading = { Glyph(R.drawable.ic_mail) },
+                        trailing = {
+                            Value(dashboard.unreadCount.toString())
+                            Chevron()
+                        },
+                        onClick = onUnread,
+                    )
+                }
+            }
+        }
+    }
+
+    when (val open = sheet) {
+        null -> Unit
+        HomeSheet.NewTrip -> TripFormSheet(null, act) { sheet = null }
+        is HomeSheet.Pending -> {
+            val view = dashboard.trip(open.trip)?.takeIf { it.pending.isNotEmpty() }
+            if (view == null) sheet = null else PendingSheet(view, act) { sheet = null }
+        }
+        is HomeSheet.Item -> {
+            val view = dashboard.trip(open.trip)
+            val item = view?.checklist?.items?.firstOrNull { it.id == open.item }
+            if (view == null || item == null) sheet = null
+            else ItemSheet(view, item, act, onBooking = { sheet = null; onBooking(it) }) { sheet = null }
+        }
+        is HomeSheet.Sort -> {
+            val entry = dashboard.toSort.firstOrNull { it.key == open.key }
+            if (entry == null) sheet = null
+            else SortSheet(
+                item = entry,
+                trips = (dashboard.upcoming + dashboard.past).filter { !it.suggested },
+                suggestionFor = { trip -> dashboard.upcoming.firstOrNull { it.suggested && it.trip.id == trip.id } },
+                act = act,
+                onBooking = { sheet = null; onBooking(it) },
+            ) { sheet = null }
+        }
+    }
+}
+
+@Composable
+private fun ScanLine(scan: WorkInfo?) {
+    val failed = scan?.state == WorkInfo.State.FAILED
+    Text(
+        scanStatus(scan),
+        style = if (failed) Ink.type.bodyStrong else Ink.type.monoCaption,
+        color = if (failed) Ink.colors.textDanger else Ink.colors.faint,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
+
+@Composable
+private fun HomePrompt(act: Act) {
+    var text by remember { mutableStateOf("") }
+    PaperCard {
+        Column(verticalArrangement = Arrangement.spacedBy(Space.sibling)) {
+            Text("Where is home?", style = Ink.type.cardTitle, color = Ink.colors.heading)
+            Text(
+                "Getting there and getting back are judged against it.",
+                style = Ink.type.bodySmall,
+                color = Ink.colors.muted,
+            )
+            Field("Airport codes or cities", text, { text = it }, placeholder = "ORD, MDW, MKE, Chicago")
+            AppButton("Save home", Modifier.fillMaxWidth(), ButtonKind.PRIMARY, enabled = text.isNotBlank()) {
+                val places = splitPlaces(text)
+                act { Actions.setHome(it, places) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TripCard(
+    view: TripView,
+    today: LocalDate,
+    onOpen: () -> Unit,
+    onItem: (ItemResult) -> Unit,
+    onKeep: () -> Unit,
+    onPending: () -> Unit,
+) {
+    val open = view.checklist.items.filter { it.isOpen }
+    val finished = view.checklist.items.filter { !it.isOpen }
+    var doneOpen by rememberSaveable(view.key) { mutableStateOf(false) }
+    PaperCard(tentative = view.suggested) {
+        Column(
+            Modifier.fillMaxWidth().clickable(onClick = onOpen).heightIn(min = Space.touch),
+            verticalArrangement = Arrangement.spacedBy(Space.tight, Alignment.CenterVertically),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    view.trip.displayName,
+                    Modifier.weight(1f),
+                    style = Ink.type.cardTitle,
+                    color = Ink.colors.heading,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (view.suggested) Tag("suggested")
+                if (view.total > 0) Value("${view.done} of ${view.total}", Ink.colors.body)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Value(view.dateLine())
+                countdown(view.start, view.end, today)?.let { until ->
+                    Value("·", Ink.colors.faint)
+                    if (open.isNotEmpty() && startsSoon(view, today)) Marker(until, Ink.type.monoCaption)
+                    else Value(until)
+                }
+            }
+        }
+        open.forEach { item ->
+            ListRow(
+                title = item.title,
+                leading = { StateMark(item.state) },
+                trailing = if (item.item != null) ({ Value(item.brief, modifier = Modifier.widthIn(max = 190.dp)) }) else null,
+                onClick = { onItem(item) },
+            )
+        }
+        if (view.pending.isNotEmpty()) {
+            if (view.suggested) {
+                AppButton("Keep trip · ${bookings(view.pending.size)}", Modifier.fillMaxWidth(), onClick = onKeep)
+            } else {
+                ListRow(
+                    title = "${bookings(view.pending.size)} to add",
+                    leading = { Glyph(R.drawable.ic_plus, Ink.colors.textAccent) },
+                    trailing = { Chevron() },
+                    onClick = onPending,
+                )
+            }
+        }
+        if (finished.isNotEmpty()) {
+            Eyebrow("Done", finished.size, expanded = doneOpen) { doneOpen = !doneOpen }
+            if (doneOpen) {
+                finished.forEach { item ->
+                    ListRow(title = item.title, leading = { StateMark(item.state) }, meta = item.because)
+                }
+            }
+        }
+    }
+}
+
+private fun startsSoon(view: TripView, today: LocalDate): Boolean {
+    val start = view.start ?: return false
+    return ChronoUnit.DAYS.between(today, start) in 0..SOON_DAYS
+}
+
+fun splitPlaces(text: String): List<String> = text.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+
+private const val SOON_DAYS = 14L

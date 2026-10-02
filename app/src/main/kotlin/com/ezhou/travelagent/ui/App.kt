@@ -1,0 +1,99 @@
+package com.ezhou.travelagent.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.work.WorkManager
+import com.ezhou.travelagent.LedgerRepository
+import com.ezhou.travelagent.ScanWorker
+import java.time.LocalDate
+import kotlinx.coroutines.launch
+import ledger.Dashboard
+import ledger.PlaceDirectory
+
+private sealed interface Screen {
+    data object Home : Screen
+    data class Trip(val key: String) : Screen
+    data class Booking(val id: String) : Screen
+    data object Unread : Screen
+    data object Settings : Screen
+}
+
+@Composable
+fun App(email: String, repository: LedgerRepository, onReconnect: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val ledger by repository.state.collectAsStateWithLifecycle()
+    val today = LocalDate.now()
+    val dashboard = remember(ledger, today) { Dashboard.of(ledger, today, PlaceDirectory.airports) }
+    val scans by WorkManager.getInstance(context)
+        .getWorkInfosForUniqueWorkFlow(ScanWorker.NAME)
+        .collectAsStateWithLifecycle(initialValue = emptyList())
+    val scan = scans.lastOrNull()
+
+    val stack = remember { mutableStateListOf<Screen>(Screen.Home) }
+    val back: () -> Unit = { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
+    val act: Act = { transform -> scope.launch { repository.update(transform) } }
+    BackHandler(enabled = stack.size > 1, onBack = back)
+
+    Box(Modifier.fillMaxSize().background(Ink.colors.bgApp).safeDrawingPadding()) {
+        when (val screen = stack.last()) {
+            Screen.Home -> HomeScreen(
+                dashboard = dashboard,
+                homeUnset = ledger.settings.homePlaces.isEmpty(),
+                scan = scan,
+                today = today,
+                act = act,
+                onTrip = { stack += Screen.Trip(it) },
+                onBooking = { stack += Screen.Booking(it) },
+                onUnread = { stack += Screen.Unread },
+                onSettings = { stack += Screen.Settings },
+            )
+            is Screen.Trip -> {
+                val view = dashboard.trip(screen.key)
+                if (view == null) back()
+                else TripScreen(
+                    view = view,
+                    readOnly = view in dashboard.past,
+                    act = act,
+                    onBack = back,
+                    onBooking = { stack += Screen.Booking(it) },
+                )
+            }
+            is Screen.Booking -> {
+                val reservation = ledger.reservations.firstOrNull { it.reservationId == screen.id }
+                if (reservation == null) back()
+                else BookingScreen(
+                    reservation = reservation,
+                    readOnly = dashboard.past.any { view -> view.members.any { it.reservationId == screen.id } },
+                    act = act,
+                    onBack = back,
+                )
+            }
+            Screen.Unread -> UnreadScreen(
+                unread = dashboard.unread,
+                trips = dashboard.upcoming.filter { !it.suggested },
+                act = act,
+                onBack = back,
+            )
+            Screen.Settings -> SettingsScreen(
+                settings = ledger.settings,
+                email = email,
+                scan = scan,
+                act = act,
+                onReconnect = onReconnect,
+                onBack = back,
+            )
+        }
+    }
+}

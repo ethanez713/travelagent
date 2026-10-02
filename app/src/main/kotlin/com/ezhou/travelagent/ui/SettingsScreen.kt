@@ -1,0 +1,136 @@
+package com.ezhou.travelagent.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.work.WorkInfo
+import com.ezhou.travelagent.R
+import com.ezhou.travelagent.ScanWorker
+import ledger.Actions
+import ledger.Region
+import ledger.Settings
+
+@Composable
+fun SettingsScreen(
+    settings: Settings,
+    email: String,
+    scan: WorkInfo?,
+    act: Act,
+    onReconnect: () -> Unit,
+    onBack: () -> Unit,
+) {
+    val context = LocalContext.current
+    var home by remember(settings.homePlaces) { mutableStateOf(settings.homePlaces.joinToString(", ")) }
+    // -1 is a region not yet in the list.
+    var editing by remember { mutableStateOf<Int?>(null) }
+
+    Column(Modifier.fillMaxSize()) {
+        TopBar("Settings", onBack)
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                .padding(start = Space.gutter, end = Space.gutter, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(Space.sibling),
+        ) {
+            Eyebrow("Home")
+            PaperCard {
+                Column(verticalArrangement = Arrangement.spacedBy(Space.sibling)) {
+                    Field("Airport codes or cities", home, { home = it }, placeholder = "ORD, MDW, MKE, Chicago")
+                    AppButton(
+                        "Save home",
+                        Modifier.fillMaxWidth(),
+                        enabled = splitPlaces(home) != settings.homePlaces,
+                    ) { act { Actions.setHome(it, splitPlaces(home)) } }
+                }
+            }
+
+            Eyebrow("Regions", settings.regions.size)
+            PaperCard {
+                Text(
+                    "Places you move between without booking anything.",
+                    style = Ink.type.bodySmall,
+                    color = Ink.colors.muted,
+                )
+                settings.regions.forEachIndexed { index, region ->
+                    ListRow(
+                        title = region.name,
+                        meta = region.places.joinToString(", "),
+                        trailing = { Chevron() },
+                        onClick = { editing = index },
+                    )
+                }
+                ListRow(
+                    title = "Add region",
+                    leading = { Glyph(R.drawable.ic_plus, Ink.colors.textAccent) },
+                    titleColor = Ink.colors.textAccent,
+                    onClick = { editing = NEW_REGION },
+                )
+            }
+
+            Eyebrow("Gmail")
+            PaperCard {
+                Column(verticalArrangement = Arrangement.spacedBy(Space.sibling)) {
+                    Value(email, Ink.colors.body)
+                    Text(
+                        scanStatus(scan),
+                        style = Ink.type.bodySmall,
+                        color = if (scan?.state == WorkInfo.State.FAILED) Ink.colors.textDanger else Ink.colors.muted,
+                    )
+                    AppButton("Scan now", Modifier.fillMaxWidth(), enabled = !scan.isRunning) { ScanWorker.start(context) }
+                    AppButton("Reconnect Google", Modifier.fillMaxWidth(), onClick = onReconnect)
+                }
+            }
+        }
+    }
+
+    editing?.let { index ->
+        RegionSheet(
+            existing = settings.regions.getOrNull(index),
+            onSave = { region ->
+                val next = if (index == NEW_REGION) settings.regions + region
+                else settings.regions.mapIndexed { i, old -> if (i == index) region else old }
+                act { Actions.setRegions(it, next) }
+            },
+            onRemove = { act { Actions.setRegions(it, settings.regions.filterIndexed { i, _ -> i != index }) } },
+        ) { editing = null }
+    }
+}
+
+@Composable
+private fun RegionSheet(existing: Region?, onSave: (Region) -> Unit, onRemove: () -> Unit, onDismiss: () -> Unit) {
+    var name by remember { mutableStateOf(existing?.name.orEmpty()) }
+    var places by remember { mutableStateOf(existing?.places?.joinToString(", ").orEmpty()) }
+    Sheet(if (existing == null) "Add region" else "Edit region", onDismiss) {
+        Field("Name", name, { name = it }, placeholder = "Pacific Northwest")
+        Field("Airport codes or cities", places, { places = it }, placeholder = "SEA, PDX, PAE")
+        AppButton(
+            "Save",
+            Modifier.fillMaxWidth(),
+            ButtonKind.PRIMARY,
+            enabled = name.isNotBlank() && splitPlaces(places).isNotEmpty(),
+        ) {
+            onSave(Region(name.trim(), splitPlaces(places)))
+            onDismiss()
+        }
+        if (existing != null) {
+            AppButton("Remove region", Modifier.fillMaxWidth()) {
+                onRemove()
+                onDismiss()
+            }
+        }
+    }
+}
+
+private const val NEW_REGION = -1

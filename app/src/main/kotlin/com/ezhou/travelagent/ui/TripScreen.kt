@@ -1,0 +1,204 @@
+package com.ezhou.travelagent.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.ezhou.travelagent.R
+import ledger.Actions
+import ledger.TripView
+import ledger.brief
+import ledger.displayName
+import ledger.headline
+
+private sealed interface TripSheet {
+    data class Item(val item: String) : TripSheet
+    data object Menu : TripSheet
+    data object Edit : TripSheet
+    data object AddItem : TripSheet
+    data object AddBooking : TripSheet
+}
+
+/** [readOnly] for a past trip: the same content, with no control that changes anything. */
+@Composable
+fun TripScreen(
+    view: TripView,
+    readOnly: Boolean,
+    act: Act,
+    onBack: () -> Unit,
+    onBooking: (String) -> Unit,
+) {
+    val tripId = view.trip.id
+    val stored = !view.suggested && !readOnly
+    var sheet by remember { mutableStateOf<TripSheet?>(null) }
+    var alsoOpen by rememberSaveable { mutableStateOf(false) }
+
+    Column(Modifier.fillMaxSize()) {
+        TopBar(view.trip.displayName, onBack) {
+            if (stored) IconAction(R.drawable.ic_ellipsis, "Trip actions") { sheet = TripSheet.Menu }
+        }
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = Space.gutter, end = Space.gutter, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(Space.sibling),
+        ) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(Space.tight)) {
+                    Value(view.longDateLine(), Ink.colors.body)
+                    val facts = listOfNotNull(
+                        view.trip.destination?.takeIf { it.isNotBlank() },
+                        if (view.total > 0) "${view.done} of ${view.total} steps done" else null,
+                        if (view.suggested) "suggested from your bookings" else null,
+                    )
+                    if (facts.isNotEmpty()) Value(facts.joinToString(" · "))
+                }
+            }
+            if (view.suggested && !readOnly) {
+                item {
+                    AppButton("Keep this trip", Modifier.fillMaxWidth(), ButtonKind.PRIMARY) {
+                        act { Actions.acceptSuggestion(it, view.suggestion()) }
+                    }
+                }
+            }
+
+            item { Eyebrow("Checklist") }
+            item {
+                PaperCard(tentative = view.suggested) {
+                    if (view.checklist.items.isEmpty()) {
+                        Text("Add dates or a booking to start the checklist.", style = Ink.type.bodySmall, color = Ink.colors.muted)
+                    }
+                    view.checklist.items.forEach { item ->
+                        ListRow(
+                            title = item.title,
+                            leading = { StateMark(item.state) },
+                            meta = item.because,
+                            trailing = if (item.isOpen && item.item != null) {
+                                { Value(item.brief, modifier = Modifier.widthIn(max = 190.dp)) }
+                            } else null,
+                            onClick = if (readOnly) null else ({ sheet = TripSheet.Item(item.id) }),
+                        )
+                    }
+                    if (stored) {
+                        ListRow(
+                            title = "Add item",
+                            leading = { Glyph(R.drawable.ic_plus, Ink.colors.textAccent) },
+                            titleColor = Ink.colors.textAccent,
+                            onClick = { sheet = TripSheet.AddItem },
+                        )
+                    }
+                }
+            }
+
+            if (stored && view.pending.isNotEmpty()) {
+                item { Eyebrow("To add", view.pending.size) }
+                item {
+                    PaperCard(tentative = true) {
+                        view.pending.forEach { booking ->
+                            ListRow(
+                                title = booking.headline(),
+                                leading = { Glyph(typeIcon(booking.effective().type)) },
+                                meta = booking.whenLine(),
+                                trailing = { Text("Add", style = Ink.type.control, color = Ink.colors.textAccent) },
+                                onClick = { act { Actions.file(it, booking.reservationId, tripId) } },
+                            )
+                        }
+                    }
+                }
+            }
+
+            item { Eyebrow("Bookings", view.members.size) }
+            item {
+                PaperCard(tentative = view.suggested) {
+                    if (view.members.isEmpty()) {
+                        Text("Nothing booked yet.", style = Ink.type.bodySmall, color = Ink.colors.muted)
+                    }
+                    view.members.sortedBy { it.effective().dateSpan?.start }.forEach { booking ->
+                        BookingRow(booking) { onBooking(booking.reservationId) }
+                    }
+                }
+            }
+
+            if (view.background.isNotEmpty()) {
+                item { Eyebrow("Also then", view.background.size, expanded = alsoOpen) { alsoOpen = !alsoOpen } }
+                if (alsoOpen) {
+                    item {
+                        PaperCard {
+                            view.background.sortedBy { it.effective().dateSpan?.start }.forEach { booking ->
+                                BookingRow(booking) { onBooking(booking.reservationId) }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    when (val open = sheet) {
+        null -> Unit
+        is TripSheet.Item -> {
+            val item = view.checklist.items.firstOrNull { it.id == open.item }
+            if (item == null) sheet = null
+            else ItemSheet(view, item, act, onBooking = { sheet = null; onBooking(it) }) { sheet = null }
+        }
+        TripSheet.Edit -> TripFormSheet(view.trip, act) { sheet = null }
+        TripSheet.AddItem -> AddItemSheet(tripId, act) { sheet = null }
+        TripSheet.AddBooking -> BookingFormSheet(
+            trips = listOf(view),
+            tripId = tripId,
+            prefill = null,
+            act = act,
+        ) { sheet = null }
+        TripSheet.Menu -> TripMenuSheet(
+            onEdit = { sheet = TripSheet.Edit },
+            onAddBooking = { sheet = TripSheet.AddBooking },
+            onDelete = {
+                sheet = null
+                onBack()
+                act { Actions.deleteTrip(it, tripId) }
+            },
+        ) { sheet = null }
+    }
+}
+
+@Composable
+private fun TripMenuSheet(onEdit: () -> Unit, onAddBooking: () -> Unit, onDelete: () -> Unit, onDismiss: () -> Unit) {
+    var confirming by remember { mutableStateOf(false) }
+    Sheet(null, onDismiss) {
+        ListRow("Edit trip", trailing = { Chevron() }, onClick = onEdit)
+        ListRow("Add booking", trailing = { Chevron() }, onClick = onAddBooking)
+        if (confirming) {
+            Text(
+                "Its bookings go back to be sorted. Marks and your own items are lost.",
+                style = Ink.type.bodySmall,
+                color = Ink.colors.body,
+            )
+            AppButton("Delete this trip", Modifier.fillMaxWidth(), ButtonKind.DANGER, onClick = onDelete)
+        } else {
+            ListRow("Delete trip", titleColor = Ink.colors.textDanger, onClick = { confirming = true })
+        }
+    }
+}
+
+@Composable
+private fun AddItemSheet(tripId: String, act: Act, onDismiss: () -> Unit) {
+    var label by remember { mutableStateOf("") }
+    Sheet("Add item", onDismiss) {
+        Field("What needs doing", label, { label = it }, placeholder = "Book the ferry")
+        AppButton("Add", Modifier.fillMaxWidth(), ButtonKind.PRIMARY, enabled = label.isNotBlank()) {
+            act { Actions.addCustomItem(it, tripId, label.trim()) }
+            onDismiss()
+        }
+    }
+}
