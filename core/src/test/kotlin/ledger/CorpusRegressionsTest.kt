@@ -110,4 +110,16 @@ class CorpusRegressionsTest {
         assertEquals("2026-09 Portland",
             TripClusterer.suggest(listOf(back), PlaceDirectory.airports, cities = home).single().trip.name)
     }
+
+    @Test
+    fun `a trip is named for where its nights fall, not the city it passes through twice`() {
+        val legs = listOf(
+            reservation(train("2150", "2027-01-27", "CHI", "NYP", "A1"), "m1"),
+            reservation(flight("WN", "410", "2027-01-28T09:00", "B1", from = "LGA", to = "DEN"), "m2"),
+            reservation(flight("WN", "411", "2027-02-01T09:00", "B2", from = "DEN", to = "LGA"), "m3"),
+            reservation(train("2151", "2027-02-03", "NYP", "CHI", "A2"), "m4"),
+        )
+        assertEquals("2027-01 Denver",
+            TripClusterer.suggest(legs, PlaceDirectory.airports, cities = home).single().trip.name)
+    }
 }

@@ -177,11 +177,31 @@ object TripClusterer {
         ChronoUnit.DAYS.between(a.minOf { it.dateSpan!!.start }, b.maxOf { it.dateSpan!!.endInclusive })
 
     /**
-     * The city the trip's legs reach most often, skipping home and same-day connections; ties go
-     * to the earliest. A trip whose only legs come home is named for where they left from.
+     * The away city the trip spends the most nights in, counted between one leg's arrival and
+     * the next leg's departure; ties go to the earliest. With no night between legs it is the
+     * city the legs reach most often, skipping home and same-day connections, and a trip whose
+     * only legs come home is named for where they left from.
      */
     private fun awayCity(members: List<Reservation>, cities: Cities): String? {
         val legs = members.filter { it.type.isLeg }.sortedBy { it.dateSpan!!.start }
+        val city = cityOfMostNights(legs, cities) ?: cityReachedMostOften(legs, cities) ?: return null
+        return city.split(' ').joinToString(" ") { word -> word.replaceFirstChar { it.titlecase() } }
+    }
+
+    private fun cityOfMostNights(legs: List<Reservation>, cities: Cities): String? {
+        val nights = linkedMapOf<String, Long>()
+        legs.zipWithNext { leg, next ->
+            val city = cities.cityOf(leg.parsed.toName)
+            val arrived = (leg.end ?: leg.start)?.date
+            val left = next.start?.date
+            if (city != null && arrived != null && left != null && !cities.isHome(leg.parsed.toName)) {
+                nights.merge(city, ChronoUnit.DAYS.between(arrived, left).coerceAtLeast(0), Long::plus)
+            }
+        }
+        return nights.entries.filter { it.value > 0 }.maxByOrNull { it.value }?.key
+    }
+
+    private fun cityReachedMostOften(legs: List<Reservation>, cities: Cities): String? {
         val reached = legs.filterIndexed { i, leg ->
             val next = legs.getOrNull(i + 1)
             val connects = next != null && next.start?.date == (leg.end ?: leg.start)?.date &&
@@ -189,10 +209,8 @@ object TripClusterer {
             !connects && !cities.isHome(leg.parsed.toName)
         }.mapNotNull { cities.cityOf(it.parsed.toName) }
         val counts = reached.groupingBy { it }.eachCount()
-        val city = reached.distinct().maxByOrNull { counts.getValue(it) }
+        return reached.distinct().maxByOrNull { counts.getValue(it) }
             ?: legs.mapNotNull { cities.cityOf(it.parsed.fromName) }.firstOrNull { !cities.isHome(it) }
-            ?: return null
-        return city.split(' ').joinToString(" ") { word -> word.replaceFirstChar { it.titlecase() } }
     }
 
     private fun destination(members: List<Reservation>, places: PlaceDirectory): String? {
