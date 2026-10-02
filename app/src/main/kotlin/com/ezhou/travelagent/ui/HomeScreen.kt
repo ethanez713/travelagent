@@ -59,6 +59,7 @@ fun HomeScreen(
     val context = LocalContext.current
     var sheet by remember { mutableStateOf<HomeSheet?>(null) }
     var pastOpen by rememberSaveable { mutableStateOf(false) }
+    var mode by rememberSaveable { mutableStateOf(LIST) }
 
     Column(Modifier.fillMaxSize()) {
         TopBar("Trips") {
@@ -66,7 +67,9 @@ fun HomeScreen(
             IconAction(R.drawable.ic_plus, "New trip") { sheet = HomeSheet.NewTrip }
             IconAction(R.drawable.ic_settings, "Settings", onClick = onSettings)
         }
-        LazyColumn(
+        Segmented(listOf("List", "Calendar"), mode, Modifier.padding(horizontal = Space.gutter)) { mode = it }
+        if (mode == CALENDAR) CalendarView(dashboard.upcoming, dashboard.past, today, onTrip)
+        else LazyColumn(
             Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = Space.gutter, end = Space.gutter, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(Space.sibling),
@@ -281,3 +284,5 @@ private fun startsSoon(view: TripView, today: LocalDate): Boolean {
 fun splitPlaces(text: String): List<String> = text.split(',').map { it.trim() }.filter { it.isNotEmpty() }
 
 private const val SOON_DAYS = 14L
+private const val LIST = 0
+private const val CALENDAR = 1

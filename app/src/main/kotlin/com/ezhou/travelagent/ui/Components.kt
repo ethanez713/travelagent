@@ -339,6 +339,32 @@ fun Tag(text: String) {
     )
 }
 
+/** Two or three views of one surface; the selected segment is raised off the sunken track. */
+@Composable
+fun Segmented(options: List<String>, selected: Int, modifier: Modifier = Modifier, onSelect: (Int) -> Unit) {
+    val track = RoundedCornerShape(Radius.control)
+    val segment = RoundedCornerShape(Radius.row)
+    Box(modifier.fillMaxWidth().height(Space.touch), contentAlignment = Alignment.Center) {
+        Row(Modifier.fillMaxWidth().height(30.dp).background(Ink.colors.bgSunken, track).padding(2.dp)) {
+            options.forEachIndexed { index, label ->
+                val on = index == selected
+                Box(
+                    Modifier.weight(1f).height(26.dp)
+                        .then(
+                            if (on) Modifier.background(Ink.colors.card, segment).border(1.dp, Ink.colors.borderSubtle, segment)
+                            else Modifier
+                        )
+                        .clip(segment)
+                        .clickable(role = Role.Tab) { onSelect(index) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(label, style = Ink.type.control, color = if (on) Ink.colors.heading else Ink.colors.muted, maxLines = 1)
+                }
+            }
+        }
+    }
+}
+
 @Composable
 fun Rule() {
     Box(Modifier.fillMaxWidth().height(1.dp).background(Ink.colors.rule))
