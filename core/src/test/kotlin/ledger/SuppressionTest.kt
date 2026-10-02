@@ -15,6 +15,14 @@ class SuppressionTest {
     }
 
     @Test
+    fun `a card issuer's servicing domain is not a travel sender, its booking domain is`() {
+        assertTrue(Suppression.isNonTravelSender("notification.capitalone.com"))
+        assertTrue(Suppression.isNonTravelSender("communication.capitalone.com"))
+        assertFalse(Suppression.isNonTravelSender("capitalonebooking.com"))
+        assertFalse(Suppression.isNonTravelSender("capitalonetravel.com"))
+    }
+
+    @Test
     fun `the scorer rejects a non-travel sender that would otherwise clear the bar`() {
         val verdict = CandidateScorer.score(
             CandidateSignals(

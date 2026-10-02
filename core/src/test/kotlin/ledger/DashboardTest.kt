@@ -157,6 +157,7 @@ class DashboardTest {
                 mail("b", "Noise.example", "2026-09-02T00:00:00Z"),
                 mail("c", "airline.example", "2026-09-03T00:00:00Z"),
                 mail("d", "airline.example", "2026-09-04T00:00:00Z", UnreadMail.State.DISMISSED),
+                mail("e", "notification.capitalone.com", "2026-09-05T00:00:00Z"),
             )),
             "noise.example",
         )

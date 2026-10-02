@@ -37,6 +37,7 @@ class CandidateQueryTest {
         // Ryanair sends through an ESP; a domain list built from brand names alone misses it.
         assertTrue(query.contains("ryanairemail.com"), "the ESP a known airline actually sends from")
         assertTrue(query.contains("capitalonebooking.com"), "where Capital One bookings arrive")
+        assertTrue(!query.contains("notification.capitalone.com"), "card servicing mail is not asked for by sender")
     }
 
     @Test

@@ -49,7 +49,7 @@ object CandidateQuery {
         // Found by sweeping a real mailbox rather than by listing what came to mind: Capital One
         // books under its own domain, Ryanair sends through an ESP, and a hotel chain and a
         // Japanese rail site appeared that no list of majors would have contained.
-        "capitalonebooking.com", "notification.capitalone.com", "ryanairemail.com", "eki-net.com", "room-matehotels.com",
+        "capitalonebooking.com", "ryanairemail.com", "eki-net.com", "room-matehotels.com",
         "egencia.com", "trip.com", "wyndhamhotels.com",
         "capitalonetravel.com", "expedia.com", "booking.com", "hotels.com", "priceline.com",
         "kayak.com", "agoda.com", "orbitz.com", "travelocity.com", "hopper.com",

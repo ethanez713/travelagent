@@ -89,7 +89,10 @@ data class Dashboard(
                 inbox = files + changes,
                 toSort = changes + files.filter { it.proposed?.id !in upcomingIds },
                 unread = ledger.unread
-                    .filter { it.state == UnreadMail.State.NEW && it.senderDomain?.lowercase(Locale.ROOT) !in ignored }
+                    .filter {
+                        it.state == UnreadMail.State.NEW && it.senderDomain?.lowercase(Locale.ROOT) !in ignored &&
+                            !Suppression.isNonTravelSender(it.senderDomain)
+                    }
                     .sortedByDescending { it.receivedAt },
             )
         }

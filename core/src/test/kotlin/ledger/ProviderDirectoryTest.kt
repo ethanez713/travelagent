@@ -26,7 +26,6 @@ class ProviderDirectoryTest {
     @Test
     fun `a brand mailing from a domain that is not its name needs a row, and has one`() {
         assertEquals("provider_capital_one_travel", directory.resolve("capitalonebooking.com", null))
-        assertEquals("provider_capital_one_travel", directory.resolve("notification.capitalone.com", null))
         assertEquals("provider_ryanair", directory.resolve("ryanairemail.com", null))
     }
 
