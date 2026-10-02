@@ -56,4 +56,13 @@ class DescribeTest {
         assertNull(countdown(start, null, day("2026-11-23")))
         assertNull(countdown(null, end, day("2026-10-02")))
     }
+
+    @Test
+    fun `a headline is the one-line name without its date, falling back to the title`() {
+        val leg = reservation(flight("WN", "3581", "2026-11-21T08:00", from = "Chicago O'Hare (ORD)", to = "Portland (PDX)"))
+        assertEquals("WN 3581 ORD→PDX 2026-11-21", leg.oneLine())
+        assertEquals("WN 3581 ORD→PDX", leg.headline())
+        val bare = reservation(lodging().copy(provider = null, title = "Studio by the park"))
+        assertEquals("Studio by the park", bare.headline())
+    }
 }

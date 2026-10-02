@@ -11,6 +11,19 @@ import java.util.Locale
  * transcripts.
  */
 fun Reservation.oneLine(): String {
+    val date = effective().parsed.let { it.start ?: it.end }?.date?.toString()
+    return listOfNotNull(whoAndRoute().takeIf { it.isNotEmpty() }, date)
+        .joinToString(" ")
+        .ifBlank { effective().parsed.type.wire }
+}
+
+/** [oneLine] without its date, for a row that shows the date in a column of its own. */
+fun Reservation.headline(): String {
+    val parsed = effective().parsed
+    return whoAndRoute().ifBlank { parsed.title.ifBlank { parsed.type.wire } }
+}
+
+private fun Reservation.whoAndRoute(): String {
     val parsed = effective().parsed
     val who = listOfNotNull(
         parsed.carrierCode?.trim()?.takeIf { it.isNotEmpty() }
@@ -20,10 +33,7 @@ fun Reservation.oneLine(): String {
     val from = shortPlace(parsed.fromName)
     val to = shortPlace(parsed.toName)
     val route = if (from != null && to != null) "$from→$to" else from ?: to
-    val date = (parsed.start ?: parsed.end)?.date?.toString()
-    return listOfNotNull(who.takeIf { it.isNotEmpty() }, route, date)
-        .joinToString(" ")
-        .ifBlank { parsed.type.wire }
+    return listOfNotNull(who.takeIf { it.isNotEmpty() }, route).joinToString(" ")
 }
 
 val ChecklistItem.label: String
