@@ -2,6 +2,7 @@ package ledger
 
 import java.time.Instant
 import java.time.LocalDate
+import java.util.Locale
 
 data class TripView(
     val trip: Trip,
@@ -14,6 +15,8 @@ data class TripView(
     val done: Int,
     val total: Int,
     val firstMissing: ItemResult?,
+    /** Inbox bookings proposed for this trip; a suggested trip's are its members. */
+    val pending: List<Reservation> = emptyList(),
 )
 
 sealed class InboxItem {
@@ -34,8 +37,12 @@ data class Dashboard(
     val upcoming: List<TripView>,
     val past: List<TripView>,
     val inbox: List<InboxItem>,
-    val unreadCount: Int,
+    /** The inbox items no upcoming trip shows as its own. */
+    val toSort: List<InboxItem>,
+    val unread: List<UnreadMail>,
 ) {
+    val unreadCount: Int get() = unread.size
+
     companion object {
         fun of(ledger: Ledger, today: LocalDate, places: PlaceDirectory): Dashboard {
             val cities = Cities(places, ledger.settings.homePlaces, ledger.settings.regions)
@@ -60,7 +67,6 @@ data class Dashboard(
                 view(suggestion.trip, suggestion.members, cities, ledger, suggested = true)
             }
             val cutoff = today.minusDays(7)
-            val (past, upcoming) = (real + suggestedViews).partition { isPast(it, cutoff) }
             val files = inboxTravel.map { reservation ->
                 val trip = proposed[reservation]
                 if (trip != null) InboxItem.File(reservation, trip, trip.suggested)
@@ -69,11 +75,22 @@ data class Dashboard(
                     InboxItem.File(reservation, suggestion?.trip, suggestion != null)
                 }
             }
+            val pendingOf = files.filter { it.proposed != null }
+                .groupBy({ it.proposed!!.id }, { it.reservation })
+            val (past, upcoming) = (real + suggestedViews)
+                .map { it.copy(pending = pendingOf[it.trip.id].orEmpty()) }
+                .partition { isPast(it, cutoff) }
+            val upcomingIds = upcoming.map { it.trip.id }.toSet()
+            val changes = changes(ledger, cutoff)
+            val ignored = ledger.ignoredSenders
             return Dashboard(
                 upcoming = upcoming.sortedWith(compareBy<TripView, LocalDate?>(nullsLast()) { it.start }.thenBy { it.trip.id }),
                 past = past.sortedWith(compareByDescending<TripView, LocalDate?>(nullsLast()) { it.end }.thenByDescending { it.start }),
-                inbox = files + changes(ledger, cutoff),
-                unreadCount = ledger.unread.count { it.state == UnreadMail.State.NEW },
+                inbox = files + changes,
+                toSort = changes + files.filter { it.proposed?.id !in upcomingIds },
+                unread = ledger.unread
+                    .filter { it.state == UnreadMail.State.NEW && it.senderDomain?.lowercase(Locale.ROOT) !in ignored }
+                    .sortedByDescending { it.receivedAt },
             )
         }
 

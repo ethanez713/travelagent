@@ -24,6 +24,8 @@ data class ItemResult(
     val evidence: List<Reservation>,
     val detail: String,
     val customId: String? = null,
+    /** The nights a missing [ChecklistItem.BEDS] leaves uncovered. */
+    val nights: List<LocalDate> = emptyList(),
 ) {
     enum class State { DONE, MISSING, NOT_NEEDED, HANDLED, UNKNOWN }
 }
@@ -168,7 +170,7 @@ private fun beds(span: TripDates.Span, active: List<Reservation>, legs: List<Res
     return when {
         missingNights.isEmpty() -> done(ChecklistItem.BEDS, evidence)
         incompleteStay -> unknown(ChecklistItem.BEDS, "a stay is missing a check-in or check-out")
-        else -> missing(ChecklistItem.BEDS, missingNights.joinToString(", "))
+        else -> missing(ChecklistItem.BEDS, missingNights.joinToString(", ")).copy(nights = missingNights)
     }
 }
 

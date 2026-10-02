@@ -53,6 +53,8 @@ class DashboardTest {
         assertEquals(inbox.reservationId, file.reservation.reservationId)
         assertEquals(upcoming.id, file.proposed?.id)
         assertFalse(file.proposedIsSuggested)
+        assertEquals(listOf(inbox.reservationId), dashboard.upcoming.single().pending.map { it.reservationId })
+        assertTrue(dashboard.toSort.all { it is InboxItem.Change })
         val change = dashboard.inbox.filterIsInstance<InboxItem.Change>().single()
         assertEquals(older.reservationId, change.older.reservationId)
         assertEquals(newer.reservationId, change.newer.reservationId)
@@ -92,5 +94,84 @@ class DashboardTest {
 
         assertEquals(listOf(march.id), dashboard.past.map { it.trip.id })
         assertEquals(listOf(november.id), dashboard.upcoming.map { it.trip.id })
+    }
+
+    @Test
+    fun `a booking proposed for a past trip, or for none, is left to sort`() {
+        val today = LocalDate.parse("2026-10-02")
+        val august = trip(name = "August", start = null, end = null)
+        val out = reservation(
+            flight(number = "1", departure = "2026-08-23T08:00", confirmation = "OUT",
+                from = "Chicago O'Hare (ORD)", to = "Portland (PDX)"),
+            "out",
+        ).copy(tripId = august.id, filing = Filing.FILED)
+        val back = reservation(
+            flight(number = "2", departure = "2026-09-28T18:00", confirmation = "BACK",
+                from = "Portland (PDX)", to = "Chicago O'Hare (ORD)"),
+            "back",
+        )
+        val undated = reservation(
+            flight(number = "3", confirmation = "UNDATED", from = "Verona", to = "Trieste").copy(start = null),
+            "undated",
+        )
+        val ledger = Ledger(
+            settings = Settings(homePlaces = listOf("Chicago")),
+            trips = listOf(august),
+            reservations = listOf(out, back, undated),
+        )
+
+        val dashboard = Dashboard.of(ledger, today, PlaceDirectory.airports)
+
+        assertTrue(dashboard.upcoming.isEmpty())
+        val sorted = dashboard.toSort.filterIsInstance<InboxItem.File>()
+        assertEquals(setOf(back.reservationId, undated.reservationId), sorted.map { it.reservation.reservationId }.toSet())
+        assertEquals(august.id, sorted.single { it.reservation.reservationId == back.reservationId }.proposed?.id)
+        assertEquals(listOf(back.reservationId), dashboard.past.single().pending.map { it.reservationId })
+    }
+
+    @Test
+    fun `a suggested trip's members are its pending bookings and are not left to sort`() {
+        val today = LocalDate.parse("2026-10-02")
+        val out = reservation(
+            flight(number = "1", departure = "2026-11-21T08:00", confirmation = "OUT",
+                from = "Chicago O'Hare (ORD)", to = "Portland (PDX)"),
+            "out",
+        )
+        val ledger = Ledger(settings = Settings(homePlaces = listOf("Chicago")), reservations = listOf(out))
+
+        val dashboard = Dashboard.of(ledger, today, PlaceDirectory.airports)
+
+        val suggested = dashboard.upcoming.single()
+        assertTrue(suggested.suggested)
+        assertEquals(listOf(out.reservationId), suggested.pending.map { it.reservationId })
+        assertTrue(dashboard.toSort.isEmpty())
+    }
+
+    @Test
+    fun `unread mail is new, from a sender not ignored, newest first`() {
+        fun mail(key: String, sender: String, at: String, state: UnreadMail.State = UnreadMail.State.NEW) =
+            UnreadMail(key, "subject $key", sender, java.time.Instant.parse(at), "link", state)
+        val ledger = Actions.ignoreSender(
+            Ledger(unread = listOf(
+                mail("a", "airline.example", "2026-09-01T00:00:00Z"),
+                mail("b", "Noise.example", "2026-09-02T00:00:00Z"),
+                mail("c", "airline.example", "2026-09-03T00:00:00Z"),
+                mail("d", "airline.example", "2026-09-04T00:00:00Z", UnreadMail.State.DISMISSED),
+            )),
+            "noise.example",
+        )
+
+        val dashboard = Dashboard.of(ledger, LocalDate.parse("2026-10-02"), PlaceDirectory.airports)
+
+        assertEquals(listOf("c", "a"), dashboard.unread.map { it.messageKey })
+        assertEquals(2, dashboard.unreadCount)
+    }
+
+    @Test
+    fun `a missing bed carries the nights it leaves uncovered`() {
+        val planned = trip(name = "Portland", start = "2026-11-10", end = "2026-11-13")
+        val dashboard = Dashboard.of(Ledger(trips = listOf(planned)), LocalDate.parse("2026-10-02"), PlaceDirectory.airports)
+        val beds = dashboard.upcoming.single().checklist.items.single { it.item == ChecklistItem.BEDS }
+        assertEquals(listOf("2026-11-10", "2026-11-11", "2026-11-12").map(LocalDate::parse), beds.nights)
     }
 }

@@ -1,5 +1,8 @@
 package ledger
 
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
 import java.util.Locale
 
 /**
@@ -41,3 +44,51 @@ private fun shortPlace(name: String?): String? {
 }
 
 private val CODE = Regex("""\(([A-Za-z]{3})\)""")
+
+/** A stored name opens with its month (`2026-11 Pacific Northwest`); beside a date line that is noise. */
+val Trip.displayName: String
+    get() = MONTH_PREFIX.replaceFirst(name, "").ifBlank { name }
+
+/** The trailing text of a checklist row: what is absent, in as few words as say it. */
+val ItemResult.brief: String
+    get() = if (nights.isEmpty()) detail else nightRanges(nights)
+
+/** `4 nights · 21–23 Nov, 27 Nov` — consecutive nights collapse, and two ranges are named. */
+fun nightRanges(nights: List<LocalDate>): String {
+    val sorted = nights.sorted()
+    val runs = mutableListOf<Pair<LocalDate, LocalDate>>()
+    for (night in sorted) {
+        val last = runs.lastOrNull()
+        if (last != null && last.second.plusDays(1) == night) runs[runs.size - 1] = last.first to night
+        else runs += night to night
+    }
+    val named = runs.take(NAMED_RUNS).joinToString(", ") { (first, last) -> dayRange(first, last) }
+    val more = if (runs.size > NAMED_RUNS) ", +${runs.size - NAMED_RUNS} more" else ""
+    val count = if (sorted.size == 1) "1 night" else "${sorted.size} nights"
+    return "$count · $named$more"
+}
+
+/** `21–23 Nov`, `21 Nov–2 Dec`, `27 Nov`. */
+fun dayRange(first: LocalDate, last: LocalDate): String = when {
+    first == last -> first.format(DAY_MONTH)
+    first.month == last.month && first.year == last.year -> "${first.dayOfMonth}–${last.format(DAY_MONTH)}"
+    else -> "${first.format(DAY_MONTH)}–${last.format(DAY_MONTH)}"
+}
+
+/** How far off a trip is; null once it is over or while it has no start. */
+fun countdown(start: LocalDate?, end: LocalDate?, today: LocalDate): String? {
+    if (start == null) return null
+    val until = ChronoUnit.DAYS.between(today, start)
+    return when {
+        until > 1 -> "in $until days"
+        until == 1L -> "tomorrow"
+        until == 0L -> "today"
+        end != null && today <= end ->
+            "day ${1 - until} of ${ChronoUnit.DAYS.between(start, end) + 1}"
+        else -> null
+    }
+}
+
+private const val NAMED_RUNS = 2
+private val MONTH_PREFIX = Regex("""^\d{4}-\d{2} """)
+private val DAY_MONTH: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
