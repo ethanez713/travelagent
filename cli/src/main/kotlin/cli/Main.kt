@@ -1,5 +1,6 @@
 package cli
 
+import extract.Extraction
 import extract.ExtractorChain
 import extract.MimeDocument
 import google.GmailApiSource
@@ -42,6 +43,7 @@ Trip Ledger — dev harness
                                   to messages an earlier scan could not read
   dashboard  [--today YYYY-MM-DD] Print the trips, the inbox and what is still missing
   parse      <file.eml>...        Run the extractor on saved mail. No credentials, no network.
+             [--shape]            Print only sender domain, masked subject and which layer knew it
   classify   <records.jsonl>      Score {from, subject} records to tune the candidate threshold.
 
 Options for scan
@@ -319,6 +321,10 @@ private fun parse(args: Args) {
         val file = File(path)
         val document = MimeDocument.parse(file.readBytes())
         val extraction = chain.run(document)
+        if (args.flag("shape")) {
+            println(shapeLine(document, extraction))
+            return@forEach
+        }
         println("${file.name}  ${document.from}  ${document.subject}")
         if (extraction.isEmpty) {
             println("  nothing extracted")
@@ -333,6 +339,25 @@ private fun parse(args: Args) {
         println()
     }
 }
+
+/**
+ * One line a rule can be written from without the message reaching the terminal: digit runs and
+ * code-like tokens are masked, the body is never printed.
+ */
+internal fun shapeLine(document: MimeDocument, extraction: Extraction): String {
+    val subject = (document.subject ?: "")
+        .replace(CODE_LIKE, "[code]")
+        .replace(DIGITS, "#")
+    val read = when {
+        !extraction.isEmpty -> "read by ${extraction.layer}"
+        extraction.failures.isEmpty() -> "no layer recognised it"
+        else -> extraction.failures.joinToString(", ") { "${it.layer}/${it.detector} recognised it, recovered nothing" }
+    }
+    return "${document.senderDomain ?: "?"}  \"$subject\"  $read"
+}
+
+private val CODE_LIKE = Regex("""\b(?:[A-Z0-9]{6}|(?=[A-Z0-9]*\d)(?=[A-Z0-9]*[A-Z])[A-Z0-9]{5,})\b""")
+private val DIGITS = Regex("""\d+""")
 
 private fun openBrowser(url: String) {
     println()

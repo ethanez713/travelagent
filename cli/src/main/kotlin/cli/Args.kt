@@ -36,6 +36,6 @@ class Args(argv: List<String>, flags: Set<String> = FLAGS) {
     fun int(name: String, default: Int): Int = options[name]?.toIntOrNull() ?: default
 
     companion object {
-        val FLAGS = setOf("dry-run", "label", "help", "attachments", "rescan")
+        val FLAGS = setOf("dry-run", "label", "help", "attachments", "rescan", "shape")
     }
 }

@@ -32,7 +32,7 @@ class ArgsTest {
     @Test
     fun `every flag the commands accept is declared, or it eats an argument`() {
         assertEquals(
-            setOf("dry-run", "label", "help", "attachments", "rescan"),
+            setOf("dry-run", "label", "help", "attachments", "rescan", "shape"),
             Args.FLAGS,
         )
     }
