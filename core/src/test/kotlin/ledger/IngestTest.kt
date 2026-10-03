@@ -1,5 +1,6 @@
 package ledger
 
+import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
@@ -160,5 +161,65 @@ class IngestTest {
         val second = reservation(lodging(confirmation = "B"), "m2", "2026-09-02T10:00:00Z")
 
         assertEquals(2, Ingest.run(listOf(first, second), emptyList()).reservations.size)
+    }
+
+    @Test
+    fun `a later parse of a flagged message updates the hand-entered row when the type matches`() {
+        val manual = flaggedManual()
+        val same = reservation(flight(), "m9", RECEIVED)
+        val other = reservation(lodging(), "m9", RECEIVED)
+        assertTrue(manual.naturalKeys.none { it in same.naturalKeys || it in other.naturalKeys })
+
+        val result = Ingest.run(listOf(manual), listOf(same, other))
+
+        assertEquals(2, result.reservations.size)
+        val updated = result.reservations.single { it.reservationId == manual.reservationId }
+        assertEquals("ABC123", updated.parsed.confirmation)
+        assertEquals(ReservationType.FLIGHT, updated.type)
+        assertTrue(MESSAGE in updated.naturalKeys)
+        assertTrue(manual.reservationId !in result.createdIds)
+        val added = result.reservations.single { it.reservationId != manual.reservationId }
+        assertEquals(ReservationType.LODGING, added.type)
+        assertTrue(MESSAGE !in added.naturalKeys)
+    }
+
+    @Test
+    fun `a second booking of the same type in that message stays its own row`() {
+        // Both parses arrived with the message, so the earlier one in the batch is first.
+        val manual = flaggedManual()
+        val first = reservation(flight(), "m9", RECEIVED)
+        val second = reservation(
+            flight(number = "882", confirmation = "ZZ999", departure = "2026-11-14T17:00"),
+            "m9",
+            RECEIVED,
+        )
+
+        val result = Ingest.run(listOf(manual), listOf(first, second))
+
+        assertEquals(2, result.reservations.size)
+        val updated = result.reservations.single { it.reservationId == manual.reservationId }
+        assertEquals("ABC123", updated.parsed.confirmation)
+        val added = result.reservations.single { it.reservationId != manual.reservationId }
+        assertEquals("ZZ999", added.parsed.confirmation)
+        assertTrue(MESSAGE !in added.naturalKeys)
+    }
+
+    private fun flaggedManual(): Reservation {
+        val mail = UnreadMail(
+            messageKey = "someone@example.com|m9",
+            subject = "Your booking",
+            senderDomain = "united.com",
+            receivedAt = Instant.parse(RECEIVED),
+            link = "https://mail.google.com/mail/?authuser=someone@example.com#all/m9",
+            flagged = true,
+        )
+        val typed = flight(carrier = "XX", number = "1", departure = "2026-12-01T09:00", confirmation = null)
+        return Actions.addManual(Ledger(unread = listOf(mail)), typed, unreadKey = mail.messageKey)
+            .reservations.single()
+    }
+
+    private companion object {
+        const val RECEIVED = "2026-09-01T00:00:00Z"
+        val MESSAGE = NaturalKey.forMessage("someone@example.com", "m9")
     }
 }

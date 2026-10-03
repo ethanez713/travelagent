@@ -36,7 +36,11 @@ object Ingest {
         val created = mutableSetOf<String>()
 
         for (signal in incoming.sortedBy { it.receivedAt }) {
+            // Content keys win when they hit. The message key is only a fallback onto a
+            // hand-entered row, and it is never written onto the parse: one email can hold
+            // several bookings, and a shared key would merge them.
             val matched = signal.naturalKeys.mapNotNull(byKey::get).distinct()
+                .ifEmpty { listOfNotNull(manualFor(signal, rows)) }
             when (matched.size) {
                 /*
                  * A soft match raises a candidate and still creates the row. Unlike the
@@ -104,6 +108,21 @@ object Ingest {
     private fun Reservation.identities(): List<String> = naturalKeys + listOfNotNull(
         origin?.messageId?.let { "message|$it|${type.wire}|${start?.render()}|$title" },
     )
+
+    /**
+     * The hand-entered booking of this message, when the parse is the same kind of booking.
+     * It stops qualifying once a parse has filled it in, so the first one wins and the rest
+     * of the email stays as new rows.
+     */
+    private fun manualFor(signal: Reservation, rows: Map<String, Reservation>): String? {
+        val origin = signal.origin ?: return null
+        val key = NaturalKey.forMessage(origin.accountEmail, origin.messageId)
+        return rows.values.firstOrNull { row ->
+            row.parsed.parseConfidence == ParseConfidence.MANUAL &&
+                row.effective().type == signal.type &&
+                key in row.naturalKeys
+        }?.reservationId
+    }
 
     /**
      * The newer message wins the content and the row keeps its id and every key it has ever

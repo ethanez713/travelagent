@@ -44,6 +44,7 @@ import ledger.title
 private sealed interface HomeSheet {
     data class Item(val trip: String, val item: String) : HomeSheet
     data class Sort(val key: String) : HomeSheet
+    data class Flagged(val key: String) : HomeSheet
     data class Pending(val trip: String) : HomeSheet
     data object NewTrip : HomeSheet
 }
@@ -80,6 +81,24 @@ fun HomeScreen(
         ) {
             item { ScanLine(scan) }
             if (homeUnset) item { HomePrompt(act) }
+
+            val flagged = dashboard.unread.filter { it.flagged }
+            if (flagged.isNotEmpty()) {
+                item { Eyebrow("Flagged by you", flagged.size) }
+                item {
+                    PaperCard {
+                        flagged.forEach { mail ->
+                            ListRow(
+                                title = mail.subject,
+                                leading = { Glyph(R.drawable.ic_mail) },
+                                meta = mail.receivedAt.receivedLabel(),
+                                trailing = { Chevron() },
+                                onClick = { sheet = HomeSheet.Flagged(mail.messageKey) },
+                            )
+                        }
+                    }
+                }
+            }
 
             if (dashboard.toSort.isNotEmpty()) {
                 item { Eyebrow("To sort", dashboard.toSort.size) }
@@ -174,6 +193,16 @@ fun HomeScreen(
                 suggestionFor = { trip -> dashboard.upcoming.firstOrNull { it.suggested && it.trip.id == trip.id } },
                 act = act,
                 onBooking = { sheet = null; onBooking(it) },
+            ) { sheet = null }
+        }
+        is HomeSheet.Flagged -> {
+            val mail = dashboard.unread.firstOrNull { it.messageKey == open.key && it.flagged }
+            if (mail == null) sheet = null
+            else BookingFormSheet(
+                trips = (dashboard.upcoming + dashboard.past).filter { !it.suggested },
+                tripId = null,
+                prefill = mail,
+                act = act,
             ) { sheet = null }
         }
     }

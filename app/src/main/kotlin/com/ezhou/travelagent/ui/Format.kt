@@ -2,7 +2,11 @@ package com.ezhou.travelagent.ui
 
 import androidx.work.WorkInfo
 import com.ezhou.travelagent.ScanWorker
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import ledger.Dashboard
 import ledger.InboxItem
 import ledger.ItemResult
@@ -69,6 +73,11 @@ val WorkInfo?.isRunning: Boolean
     get() = this?.state == WorkInfo.State.RUNNING || this?.state == WorkInfo.State.ENQUEUED
 
 private const val SUGGESTED = "suggested:"
+
+private val RECEIVED_DAY: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
+
+/** When the mail arrived. Not a trip date. */
+fun Instant.receivedLabel(): String = "Received " + atZone(ZoneId.systemDefault()).format(RECEIVED_DAY)
 
 fun InboxItem.leadType() = when (this) {
     is InboxItem.File -> reservation.effective().type

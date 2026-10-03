@@ -106,8 +106,14 @@ object Actions {
         unreadKey: String? = null,
     ): Ledger {
         val manual = parsed.copy(parseConfidence = ParseConfidence.MANUAL)
-        val seeded = Reservation.of(manual, origin = null)
-        val keys = NaturalKey.of(seeded.parsed).ifEmpty { listOf("manual|${seeded.reservationId}") }
+        val mail = unreadKey?.let { key -> ledger.unread.find { it.messageKey == key } }
+        // Only mail you pointed at carries an origin. A hand entry of ordinary unread mail
+        // has no message to open, and inventing one would make Open email a dead link.
+        val origin = mail?.takeIf { it.flagged }?.messageOrigin()
+        val seeded = Reservation.of(manual, origin = origin)
+        val messageKey = origin?.let { NaturalKey.forMessage(it.accountEmail, it.messageId) }
+        val keys = (NaturalKey.of(seeded.parsed) + listOfNotNull(messageKey)).distinct()
+            .ifEmpty { listOf("manual|${seeded.reservationId}") }
         val row = seeded.copy(
             naturalKeys = keys,
             tripId = tripId,
@@ -135,4 +141,16 @@ object Actions {
 
     fun setExportSheetId(ledger: Ledger, spreadsheetId: String): Ledger =
         ledger.copy(settings = ledger.settings.copy(exportSheetId = spreadsheetId))
+}
+
+/** Account and message id are the two halves of [UnreadMail.messageKey]; the link is derived from them. */
+private fun UnreadMail.messageOrigin(): MessageOrigin? {
+    val split = messageKey.indexOf('|')
+    if (split <= 0 || split == messageKey.lastIndex) return null
+    return MessageOrigin(
+        accountEmail = messageKey.substring(0, split),
+        messageId = messageKey.substring(split + 1),
+        receivedAt = receivedAt,
+        senderDomain = senderDomain,
+    )
 }

@@ -52,6 +52,31 @@ class ActionsTest {
         val row = result.reservations.single()
         assertEquals(Filing.INBOX, row.filing)
         assertEquals(ParseConfidence.MANUAL, row.parsed.parseConfidence)
+        assertNull(row.origin)
         assertTrue(row.naturalKeys.any { it.startsWith("flight|") })
+    }
+
+    @Test
+    fun `a manual booking made from flagged mail has an origin and holds the message`() {
+        val mail = UnreadMail(
+            messageKey = "someone@example.com|m9",
+            subject = "Your booking",
+            senderDomain = "united.com",
+            receivedAt = Instant.parse("2026-09-01T00:00:00Z"),
+            link = "https://mail.google.com/mail/?authuser=someone@example.com#all/m9",
+            flagged = true,
+        )
+        val result = Actions.addManual(Ledger(unread = listOf(mail)), flight(), unreadKey = mail.messageKey)
+
+        assertEquals(UnreadMail.State.ENTERED, result.unread.single().state)
+        val row = result.reservations.single()
+        val message = NaturalKey.forMessage("someone@example.com", "m9")
+        assertEquals(
+            MessageOrigin("someone@example.com", "m9", mail.receivedAt, "united.com"),
+            row.origin,
+        )
+        assertEquals(mail.link, row.origin?.link)
+        assertEquals((NaturalKey.of(row.parsed) + message).distinct(), row.naturalKeys)
+        assertTrue(message in row.naturalKeys)
     }
 }

@@ -19,6 +19,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -140,6 +141,7 @@ private fun FieldSheet(reservation: Reservation, field: EditableField, act: Act,
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun BookingFormSheet(trips: List<TripView>, tripId: String?, prefill: UnreadMail?, act: Act, onDismiss: () -> Unit) {
+    val context = LocalContext.current
     var type by remember { mutableStateOf(ReservationType.FLIGHT) }
     var title by remember { mutableStateOf(prefill?.subject.orEmpty()) }
     var start by remember { mutableStateOf("") }
@@ -152,6 +154,16 @@ fun BookingFormSheet(trips: List<TripView>, tripId: String?, prefill: UnreadMail
     val stay = type == ReservationType.LODGING
 
     Sheet("Add booking", onDismiss) {
+        prefill?.let { mail ->
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Space.sibling),
+            ) {
+                Value(mail.receivedAt.receivedLabel(), modifier = Modifier.weight(1f))
+                AppButton("Open email") { openLink(context, mail.link) }
+            }
+        }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.sibling)) {
             ENTERABLE.forEach { option ->
                 AppButton(
