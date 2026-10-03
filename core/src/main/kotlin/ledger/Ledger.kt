@@ -43,6 +43,8 @@ data class UnreadMail(
 data class Settings(
     val homePlaces: List<String> = emptyList(),
     val regions: List<Region> = emptyList(),
+    /** Id of the spreadsheet the app created for export, or null before the first one. */
+    val exportSheetId: String? = null,
 )
 
 /** Places you move between without booking anything — codes or city names. */

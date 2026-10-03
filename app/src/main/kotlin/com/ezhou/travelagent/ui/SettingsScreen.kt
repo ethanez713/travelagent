@@ -12,13 +12,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.work.WorkInfo
 import com.ezhou.travelagent.R
 import com.ezhou.travelagent.ScanWorker
+import com.ezhou.travelagent.TripExport
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import ledger.Actions
 import ledger.Region
 import ledger.Settings
@@ -33,6 +38,10 @@ fun SettingsScreen(
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var exporting by remember { mutableStateOf(false) }
+    var exportResult by remember { mutableStateOf<String?>(null) }
+    var exportFailed by remember { mutableStateOf(false) }
     var home by remember(settings.homePlaces) { mutableStateOf(settings.homePlaces.joinToString(", ")) }
     // -1 is a region not yet in the list.
     var editing by remember { mutableStateOf<Int?>(null) }
@@ -90,6 +99,51 @@ fun SettingsScreen(
                     )
                     AppButton("Scan now", Modifier.fillMaxWidth(), enabled = !scan.isRunning) { ScanWorker.start(context) }
                     AppButton("Reconnect Google", Modifier.fillMaxWidth(), onClick = onReconnect)
+                }
+            }
+
+            Eyebrow("Sheet")
+            PaperCard {
+                Column(verticalArrangement = Arrangement.spacedBy(Space.sibling)) {
+                    AppButton(
+                        if (exporting) "Exporting…" else "Export to Sheet",
+                        Modifier.fillMaxWidth(),
+                        enabled = !exporting,
+                    ) {
+                        if (!exporting) {
+                            exporting = true
+                            exportResult = null
+                            scope.launch {
+                                try {
+                                    TripExport.run(context)
+                                    exportFailed = false
+                                    exportResult = "Exported"
+                                } catch (failure: CancellationException) {
+                                    throw failure
+                                } catch (failure: Exception) {
+                                    exportFailed = true
+                                    exportResult = failure.message?.lineSequence()?.firstOrNull { it.isNotBlank() }?.take(180)
+                                        ?: "Export failed"
+                                } finally {
+                                    exporting = false
+                                }
+                            }
+                        }
+                    }
+                    settings.exportSheetId?.let { id ->
+                        AppButton("Open sheet", Modifier.fillMaxWidth()) {
+                            openLink(context, "https://docs.google.com/spreadsheets/d/$id")
+                        }
+                    }
+                    exportResult?.let { text ->
+                        Text(
+                            text,
+                            style = Ink.type.bodySmall,
+                            color = if (exportFailed) Ink.colors.textDanger else Ink.colors.muted,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
         }

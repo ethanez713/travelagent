@@ -35,6 +35,7 @@ import ledger.UnreadMail
 import ledger.WallTime
 import ledger.displayName
 import ledger.headline
+import ledger.whenLine
 
 fun openLink(context: Context, link: String) {
     try {

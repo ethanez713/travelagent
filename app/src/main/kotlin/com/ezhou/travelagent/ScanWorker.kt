@@ -1,6 +1,7 @@
 package com.ezhou.travelagent
 
 import android.content.Context
+import android.util.Log
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
@@ -11,6 +12,7 @@ import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import extract.ExtractorChain
 import google.GmailApiSource
+import kotlinx.coroutines.CancellationException
 import google.GoogleApis
 import java.io.File
 import java.time.LocalDate
@@ -50,7 +52,17 @@ class ScanWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             LedgerRepository.get(applicationContext).update {
                 Absorb.absorb(it, summary.reservations, summary.stubs, LocalDate.now())
             }
+            // The scan has already committed. A sheet failure must not fail or retry it.
+            try {
+                TripExport.run(applicationContext)
+            } catch (failure: CancellationException) {
+                throw failure
+            } catch (failure: Exception) {
+                Log.w(TAG, "Sheet export failed: ${failure.message}")
+            }
             Result.success(workDataOf(KEY_FETCHED to summary.fetched, KEY_FOUND to summary.productive))
+        } catch (failure: CancellationException) {
+            throw failure
         } catch (failure: ReAuthRequired) {
             Result.failure(workDataOf(KEY_ERROR to "Reconnect Google: ${failure.message}"))
         } catch (failure: Exception) {
@@ -64,6 +76,7 @@ class ScanWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         const val KEY_TOTAL = "total"
         const val KEY_FOUND = "found"
         const val KEY_ERROR = "error"
+        private const val TAG = "ScanWorker"
 
         /** The first scan reaches back a year to catch bookings made long before the trip. */
         private const val MONTHS = 12

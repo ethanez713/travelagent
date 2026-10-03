@@ -4,6 +4,7 @@ import java.time.Instant
 import java.time.LocalDateTime
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 
 class LedgerCodecTest {
     @Test
@@ -58,6 +59,19 @@ class LedgerCodecTest {
             Ledger(settings = Settings(homePlaces = listOf("Chicago"))),
             LedgerCodec.decode(withUnknown),
         )
+    }
+
+    @Test
+    fun `a ledger saved before sheet export still loads`() {
+        val saved = Ledger(settings = Settings(homePlaces = listOf("ORD"), exportSheetId = "sheet_1"))
+        assertEquals("sheet_1", LedgerCodec.decode(LedgerCodec.encode(saved)).settings.exportSheetId)
+
+        val without = LedgerCodec.encode(Ledger(settings = Settings(homePlaces = listOf("ORD"))))
+            .replace(Regex(""",\s*"exportSheetId"\s*:\s*null"""), "")
+        assertFalse(without.contains("exportSheetId"))
+        val decoded = LedgerCodec.decode(without)
+        assertEquals(null, decoded.settings.exportSheetId)
+        assertEquals(listOf("ORD"), decoded.settings.homePlaces)
     }
 
     @Test

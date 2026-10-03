@@ -99,6 +99,69 @@ fun countdown(start: LocalDate?, end: LocalDate?, today: LocalDate): String? {
     }
 }
 
+val ItemResult.title: String get() = (item?.label ?: detail).sentence()
+
+/** What stands behind a finished item: its bookings, or the mark and its note. */
+val ItemResult.because: String?
+    get() = when (state) {
+        ItemResult.State.DONE -> evidence.takeIf { it.isNotEmpty() }?.joinToString("; ") { it.oneLine() }
+        ItemResult.State.NOT_NEEDED -> listOf("not needed", detail).filter { it.isNotBlank() }.joinToString(" · ")
+        ItemResult.State.HANDLED -> listOf("handled", detail).filter { it.isNotBlank() }.joinToString(" · ")
+        ItemResult.State.MISSING, ItemResult.State.UNKNOWN -> null
+    }
+
+val ItemResult.State.word: String
+    get() = when (this) {
+        ItemResult.State.DONE -> "done"
+        ItemResult.State.MISSING -> "missing"
+        ItemResult.State.NOT_NEEDED -> "not needed"
+        ItemResult.State.HANDLED -> "handled"
+        ItemResult.State.UNKNOWN -> "unknown"
+    }
+
+fun bookings(count: Int): String = if (count == 1) "1 booking" else "$count bookings"
+
+fun TripView.dateLine(withYear: Boolean = false): String {
+    val from = start
+    val to = end
+    val year = if (withYear) (from ?: to)?.let { " ${it.year}" }.orEmpty() else ""
+    return when {
+        from != null && to != null -> dayRange(from, to) + year
+        from != null -> "from ${from.format(DAY_MONTH)}$year"
+        to != null -> "until ${to.format(DAY_MONTH)}$year"
+        else -> "no dates yet"
+    }
+}
+
+fun TripView.longDateLine(): String {
+    val from = start
+    val to = end
+    return when {
+        from != null && to != null && from != to -> "${from.format(WEEKDAY)} – ${to.format(WEEKDAY)} ${to.year}"
+        from != null -> "${from.format(WEEKDAY)} ${from.year}"
+        to != null -> "until ${to.format(WEEKDAY)} ${to.year}"
+        else -> "no dates yet"
+    }
+}
+
+/** `21 Nov 08:00` for a timed leg, `21–24 Nov` for a stay. */
+fun Reservation.whenLine(): String {
+    val parsed = effective().parsed
+    val from = parsed.start
+    val to = parsed.end
+    return when {
+        from == null && to == null -> "no date"
+        from != null && to != null && from.date != to.date -> dayRange(from.date, to.date)
+        else -> (from ?: to)!!.let {
+            if (it.precision == Precision.DATETIME) it.value.format(DAY_TIME) else it.date.format(DAY_MONTH)
+        }
+    }
+}
+
+private fun String.sentence(): String = replaceFirstChar { it.titlecase(Locale.ROOT) }
+
 private const val NAMED_RUNS = 2
 private val MONTH_PREFIX = Regex("""^\d{4}-\d{2} """)
 private val DAY_MONTH: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
+private val DAY_TIME: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM HH:mm", Locale.ENGLISH)
+private val WEEKDAY: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH)

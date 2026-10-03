@@ -19,9 +19,13 @@ import androidx.compose.ui.unit.dp
 import com.ezhou.travelagent.R
 import ledger.Actions
 import ledger.TripView
+import ledger.because
 import ledger.brief
 import ledger.displayName
 import ledger.headline
+import ledger.longDateLine
+import ledger.title
+import ledger.whenLine
 
 private sealed interface TripSheet {
     data class Item(val item: String) : TripSheet

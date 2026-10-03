@@ -132,4 +132,7 @@ object Actions {
 
     fun setRegions(ledger: Ledger, regions: List<Region>): Ledger =
         ledger.copy(settings = ledger.settings.copy(regions = regions))
+
+    fun setExportSheetId(ledger: Ledger, spreadsheetId: String): Ledger =
+        ledger.copy(settings = ledger.settings.copy(exportSheetId = spreadsheetId))
 }

@@ -17,9 +17,13 @@ import ledger.Mark
 import ledger.Reservation
 import ledger.Trip
 import ledger.TripView
+import ledger.because
 import ledger.brief
+import ledger.dateLine
 import ledger.displayName
 import ledger.headline
+import ledger.title
+import ledger.whenLine
 
 @Composable
 fun BookingRow(reservation: Reservation, meta: String? = reservation.whenLine(), onClick: (() -> Unit)? = null) {

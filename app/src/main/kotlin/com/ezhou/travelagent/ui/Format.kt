@@ -3,20 +3,15 @@ package com.ezhou.travelagent.ui
 import androidx.work.WorkInfo
 import com.ezhou.travelagent.ScanWorker
 import java.time.LocalDate
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 import ledger.Dashboard
 import ledger.InboxItem
 import ledger.ItemResult
 import ledger.Ledger
-import ledger.Precision
-import ledger.Reservation
 import ledger.TripClusterer
 import ledger.TripView
-import ledger.dayRange
 import ledger.headline
-import ledger.label
 import ledger.oneLine
+import ledger.whenLine
 
 typealias Act = ((Ledger) -> Ledger) -> Unit
 
@@ -47,58 +42,6 @@ val ItemResult.isOpen: Boolean
 val ItemResult.isMarked: Boolean
     get() = item != null && (state == ItemResult.State.NOT_NEEDED || state == ItemResult.State.HANDLED)
 
-val ItemResult.title: String get() = (item?.label ?: detail).sentence()
-
-/** What stands behind a finished item: its bookings, or the mark and its note. */
-val ItemResult.because: String?
-    get() = when (state) {
-        ItemResult.State.DONE -> evidence.takeIf { it.isNotEmpty() }?.joinToString("; ") { it.oneLine() }
-        ItemResult.State.NOT_NEEDED -> listOf("not needed", detail).filter { it.isNotBlank() }.joinToString(" · ")
-        ItemResult.State.HANDLED -> listOf("handled", detail).filter { it.isNotBlank() }.joinToString(" · ")
-        ItemResult.State.MISSING, ItemResult.State.UNKNOWN -> null
-    }
-
-fun String.sentence(): String = replaceFirstChar { it.titlecase(Locale.ROOT) }
-
-fun bookings(count: Int): String = if (count == 1) "1 booking" else "$count bookings"
-
-fun TripView.dateLine(withYear: Boolean = false): String {
-    val from = start
-    val to = end
-    val year = if (withYear) (from ?: to)?.let { " ${it.year}" }.orEmpty() else ""
-    return when {
-        from != null && to != null -> dayRange(from, to) + year
-        from != null -> "from ${from.format(DAY)}$year"
-        to != null -> "until ${to.format(DAY)}$year"
-        else -> "no dates yet"
-    }
-}
-
-fun TripView.longDateLine(): String {
-    val from = start
-    val to = end
-    return when {
-        from != null && to != null && from != to -> "${from.format(WEEKDAY)} – ${to.format(WEEKDAY)} ${to.year}"
-        from != null -> "${from.format(WEEKDAY)} ${from.year}"
-        to != null -> "until ${to.format(WEEKDAY)} ${to.year}"
-        else -> "no dates yet"
-    }
-}
-
-/** `21 Nov 08:00` for a timed leg, `21–24 Nov` for a stay. */
-fun Reservation.whenLine(): String {
-    val parsed = effective().parsed
-    val from = parsed.start
-    val to = parsed.end
-    return when {
-        from == null && to == null -> "no date"
-        from != null && to != null && from.date != to.date -> dayRange(from.date, to.date)
-        else -> (from ?: to)!!.let {
-            if (it.precision == Precision.DATETIME) it.value.format(DAY_TIME) else it.date.format(DAY)
-        }
-    }
-}
-
 fun InboxItem.File.proposalLine(): String =
     reservation.whenLine() + " → " + (proposed?.name ?: "no trip yet")
 
@@ -126,9 +69,6 @@ val WorkInfo?.isRunning: Boolean
     get() = this?.state == WorkInfo.State.RUNNING || this?.state == WorkInfo.State.ENQUEUED
 
 private const val SUGGESTED = "suggested:"
-private val DAY: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
-private val DAY_TIME: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM HH:mm", Locale.ENGLISH)
-private val WEEKDAY: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH)
 
 fun InboxItem.leadType() = when (this) {
     is InboxItem.File -> reservation.effective().type

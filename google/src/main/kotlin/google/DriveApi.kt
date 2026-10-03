@@ -55,5 +55,6 @@ interface DriveApi {
     companion object {
         const val BASE_URL = "https://www.googleapis.com/"
         const val FOLDER_MIME_TYPE = "application/vnd.google-apps.folder"
+        const val SPREADSHEET_MIME_TYPE = "application/vnd.google-apps.spreadsheet"
     }
 }
