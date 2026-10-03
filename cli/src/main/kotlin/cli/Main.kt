@@ -278,7 +278,7 @@ private fun finish(summary: ScanSummary, file: LedgerFile, ledger: Ledger, args:
         return
     }
 
-    val absorbed = Absorb.absorb(ledger, summary.reservations, summary.stubs, today(args))
+    val absorbed = Absorb.absorb(ledger, summary.reservations, summary.stubs, today(args), summary.flagged)
     file.save(absorbed)
     val unread = absorbed.unread.count { it.state == UnreadMail.State.NEW }
     println("Ledger  ${file.path}")

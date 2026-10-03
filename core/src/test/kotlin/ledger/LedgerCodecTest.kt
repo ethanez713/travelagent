@@ -5,6 +5,7 @@ import java.time.LocalDateTime
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class LedgerCodecTest {
     @Test
@@ -72,6 +73,29 @@ class LedgerCodecTest {
         val decoded = LedgerCodec.decode(without)
         assertEquals(null, decoded.settings.exportSheetId)
         assertEquals(listOf("ORD"), decoded.settings.homePlaces)
+    }
+
+    @Test
+    fun `unread mail saved before the flagged field still loads`() {
+        val mail = UnreadMail(
+            messageKey = "a@example.com|m1",
+            subject = "Hello",
+            senderDomain = "personal.example",
+            receivedAt = Instant.parse("2026-09-01T00:00:00Z"),
+            link = "https://mail.google.com/mail/?authuser=a@example.com#all/m1",
+        )
+        val encoded = LedgerCodec.encode(Ledger(unread = listOf(mail)))
+        assertTrue(encoded.contains("\"flagged\""))
+        val legacy = encoded.replace(Regex(""",\s*"flagged"\s*:\s*(true|false)"""), "")
+        assertFalse(legacy.contains("flagged"))
+
+        val decoded = LedgerCodec.decode(legacy)
+        assertFalse(decoded.unread.single().flagged)
+        assertEquals(mail, decoded.unread.single())
+        assertEquals(
+            mail.copy(flagged = true),
+            LedgerCodec.decode(LedgerCodec.encode(Ledger(unread = listOf(mail.copy(flagged = true))))).unread.single(),
+        )
     }
 
     @Test

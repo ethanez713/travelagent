@@ -5,6 +5,7 @@ import extract.MimeDocument
 import ledger.CandidateQuery
 import ledger.CandidateScorer
 import ledger.CandidateSignals
+import ledger.CandidateVerdict
 import ledger.CursorExpired
 import ledger.MailQuery
 import ledger.MailSource
@@ -37,6 +38,8 @@ data class ScanSummary(
     val reservations: List<Reservation>,
     /** Stub rows for messages that scored as travel and yielded nothing. */
     val stubs: List<Reservation> = emptyList(),
+    /** `account|messageId` keys you labelled that no rule could parse. */
+    val flagged: Set<String> = emptySet(),
     /** Message ids looked at this run, so a stub the scorer no longer wants can be retired. */
     val examined: Set<String> = emptySet(),
     /** True when this run consumed `history.list` rather than the candidate query. */
@@ -53,6 +56,8 @@ class Scanner(
     private val queue: ParseQueue? = null,
     private val corpus: RawCorpus? = null,
     private val sync: SyncState? = null,
+    /** Labelled messages nothing parsed. [corpus] still receives every fetch. */
+    private val flaggedCorpus: RawCorpus? = null,
 ) {
 
     suspend fun scan(
@@ -69,8 +74,9 @@ class Scanner(
         incremental: Boolean = true,
         onProgress: (fetched: Int, total: Int) -> Unit = { _, _ -> },
     ): ScanSummary {
+        val labelId = flaggedLabelId()
         if (incremental && !manualQueue) {
-            incrementalScan(account, maxMessages, onProgress)?.let { return it }
+            incrementalScan(account, maxMessages, labelId, onProgress)?.let { return it }
         }
         val found = mail.search(MailQuery(account, query, maxResults = maxMessages))
         val refs = if (manualQueue) found else found.filter {
@@ -78,31 +84,40 @@ class Scanner(
         }
         val summary = examine(
             account, refs, enumerated = found.size, alreadySeen = found.size - refs.size,
-            manualQueue = manualQueue, onProgress = onProgress,
+            manualQueue = manualQueue, labelId = labelId, onProgress = onProgress,
         )
         mail.cursor(account)?.let { sync?.record(account, it) }
         return summary
     }
 
+    private suspend fun flaggedLabelId(): String? = mail.labelId(CandidateQuery.FLAGGED_LABEL_NAME)
+
     private suspend fun incrementalScan(
         account: String,
         maxMessages: Int,
+        labelId: String?,
         onProgress: (fetched: Int, total: Int) -> Unit,
     ): ScanSummary? {
         val state = sync ?: return null
         val stored = state.historyId(account) ?: return null
         val changes = try {
-            mail.changesSince(account, stored) ?: return null
+            mail.changesSince(account, stored, labelId) ?: return null
         } catch (_: CursorExpired) {
             return null
         }
-        val refs = changes.added.filter {
-            processed == null || ProcessedMessages.key(account, it.messageId) !in processed
-        }.take(maxMessages)
+        val kept = changes.added.filter { ref ->
+            // Labelled after a scan that already scored it low: the processed set would hide
+            // the one message the label exists to recover.
+            ref.labeled || processed == null || ProcessedMessages.key(account, ref.messageId) !in processed
+        }
+        // Label-driven ids are appended after messagesAdded, so a full page would drop them
+        // first. The label is the message you asked for; it takes a slot ahead of the rest.
+        val (labeled, rest) = kept.partition { it.labeled }
+        val refs = (labeled + rest).take(maxMessages)
         val summary = examine(
             account, refs, enumerated = changes.added.size,
             alreadySeen = changes.added.size - refs.size,
-            manualQueue = false, onProgress = onProgress,
+            manualQueue = false, labelId = labelId, onProgress = onProgress,
         )
         state.record(account, changes.newCursor)
         return summary.copy(incremental = true)
@@ -122,7 +137,7 @@ class Scanner(
         val refs = messageIds.take(maxMessages).map { MessageRef(account, it) }
         return examine(
             account, refs, enumerated = messageIds.size, alreadySeen = 0,
-            manualQueue = false, onProgress = onProgress,
+            manualQueue = false, labelId = flaggedLabelId(), onProgress = onProgress,
         )
     }
 
@@ -132,6 +147,7 @@ class Scanner(
         enumerated: Int,
         alreadySeen: Int,
         manualQueue: Boolean,
+        labelId: String?,
         onProgress: (fetched: Int, total: Int) -> Unit,
     ): ScanSummary {
         var productive = 0
@@ -139,10 +155,13 @@ class Scanner(
         val reservations = mutableListOf<Reservation>()
         val stubs = mutableListOf<Reservation>()
         val broken = mutableListOf<String>()
+        val flagged = mutableSetOf<String>()
 
         refs.forEachIndexed { position, ref ->
             onProgress(position + 1, refs.size)
-            val parsed = runCatching { extract(account, ref, stubs, broken, manualQueue) }.getOrElse { failure ->
+            val parsed = runCatching {
+                extract(account, ref, stubs, broken, manualQueue, labelId, flagged)
+            }.getOrElse { failure ->
                 failures += "${ref.messageId}: ${failure.message ?: failure::class.simpleName}"
                 log?.record(
                     ScanEvent.now(account, ref.messageId, null, ScanEvent.FAILED)
@@ -167,6 +186,7 @@ class Scanner(
             manualQueue = manualQueue,
             reservations = reservations,
             stubs = stubs,
+            flagged = flagged,
             examined = refs.map { it.messageId }.toSet(),
         )
     }
@@ -177,8 +197,11 @@ class Scanner(
         stubs: MutableList<Reservation>,
         broken: MutableList<String>,
         manualQueue: Boolean,
+        labelId: String?,
+        flagged: MutableSet<String>,
     ): List<Reservation> {
-        val raw = mail.fetchRaw(ref)
+        val fetched = mail.fetch(ref)
+        val raw = fetched.bytes
         corpus?.save(account, ref.messageId, raw)
         val document = MimeDocument.parse(raw)
         val origin = MessageOrigin(
@@ -192,19 +215,30 @@ class Scanner(
             queue?.save(failure.detector, ref.messageId, raw)
         }
 
-        val verdict = CandidateScorer.score(
-            CandidateSignals(
-                senderDomain = document.senderDomain,
-                subject = document.subject,
-                bodyText = document.searchableText(),
-                hasUnparsedMarkup = extraction.isEmpty && document.looksMarkedUp(),
-                hasCalendarPart = document.calendarParts.isNotEmpty(),
-                attachmentTypes = document.attachments.map { it.mimeType },
-                extractedReservations = reservations.size,
-            ),
-            CandidateQuery.vendorDomains.toSet(),
-        )
+        val carriesLabel = labelId != null && (ref.labeled || labelId in fetched.labelIds)
+        val verdict = if (carriesLabel) {
+            CandidateVerdict(0, listOf("labelled by you"), isCandidate = true)
+        } else {
+            CandidateScorer.score(
+                CandidateSignals(
+                    senderDomain = document.senderDomain,
+                    subject = document.subject,
+                    bodyText = document.searchableText(),
+                    hasUnparsedMarkup = extraction.isEmpty && document.looksMarkedUp(),
+                    hasCalendarPart = document.calendarParts.isNotEmpty(),
+                    attachmentTypes = document.attachments.map { it.mimeType },
+                    extractedReservations = reservations.size,
+                ),
+                CandidateQuery.vendorDomains.toSet(),
+            )
+        }
         if (reservations.isEmpty() && (manualQueue || verdict.isCandidate)) {
+            if (carriesLabel) {
+                // Kept so the next rule can be written from the bytes. A message that parsed
+                // is already a booking, and other unread mail was admitted by the scorer.
+                flaggedCorpus?.save(account, ref.messageId, raw)
+                flagged += "$account|${ref.messageId}"
+            }
             stubs += Reservation.stub(origin, document.subject, providers)
         }
 

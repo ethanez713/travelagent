@@ -21,6 +21,7 @@ import ledger.CandidateQuery
 import ledger.PlaceDirectory
 import ledger.ProviderDirectory
 import scan.ProcessedMessages
+import scan.RawCorpus
 import scan.Scanner
 import scan.SyncState
 
@@ -41,6 +42,7 @@ class ScanWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             places = PlaceDirectory.airports,
             processed = ProcessedMessages(state.resolve("processed-messages.txt")),
             sync = SyncState(state.resolve("sync-state.json")),
+            flaggedCorpus = RawCorpus(File(applicationContext.filesDir, "flagged").toPath()),
         )
         return try {
             val summary = scanner.scan(
@@ -50,7 +52,7 @@ class ScanWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                 onProgress = { fetched, total -> setProgressAsync(workDataOf(KEY_FETCHED to fetched, KEY_TOTAL to total)) },
             )
             LedgerRepository.get(applicationContext).update {
-                Absorb.absorb(it, summary.reservations, summary.stubs, LocalDate.now())
+                Absorb.absorb(it, summary.reservations, summary.stubs, LocalDate.now(), summary.flagged)
             }
             // The scan has already committed. A sheet failure must not fail or retry it.
             try {

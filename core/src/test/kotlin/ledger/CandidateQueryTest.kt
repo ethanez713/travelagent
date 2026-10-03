@@ -1,6 +1,7 @@
 package ledger
 
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -19,6 +20,14 @@ class CandidateQueryTest {
         val query = CandidateQuery.forWindow(12)
         assertTrue(query.contains("subject:("), "the structural half finds unlisted vendors")
         assertTrue(query.contains("from:("), "the sender half guarantees recall on known ones")
+    }
+
+    @Test
+    fun `the label you apply is a third alternative, searched by its Gmail spelling`() {
+        assertEquals("Trip Ledger", CandidateQuery.FLAGGED_LABEL_NAME)
+        val clause = CandidateQuery.forWindow(12).substringAfter("AND (").removeSuffix(")")
+        assertTrue(clause.split(" OR ").contains(CandidateQuery.FLAGGED_LABEL_QUERY), clause)
+        assertEquals("label:trip-ledger", CandidateQuery.FLAGGED_LABEL_QUERY)
     }
 
     @Test

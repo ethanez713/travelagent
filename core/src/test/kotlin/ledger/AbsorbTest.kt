@@ -98,6 +98,44 @@ class AbsorbTest {
     }
 
     @Test
+    fun `a flagged stub is kept from an ignored sender and from a non-travel sender`() {
+        val ignored = MessageOrigin("a@example.com", "m1", Instant.parse("2026-10-01T00:00:00Z"), "spam.example")
+        val card = MessageOrigin(
+            "a@example.com", "m2", Instant.parse("2026-10-02T00:00:00Z"), "notification.capitalone.com",
+        )
+        val plain = MessageOrigin("a@example.com", "m3", Instant.parse("2026-10-03T00:00:00Z"), "spam.example")
+        val ledger = Ledger(ignoredSenders = setOf("spam.example"))
+        val stubs = listOf(
+            Reservation.stub(ignored, "Labelled"),
+            Reservation.stub(card, "Statement"),
+            Reservation.stub(plain, "Sale"),
+        )
+        val flagged = setOf("a@example.com|m1", "a@example.com|m2")
+
+        val once = Absorb.absorb(ledger, emptyList(), stubs, LocalDate.parse("2026-11-01"), flagged)
+        val twice = Absorb.absorb(once, emptyList(), stubs, LocalDate.parse("2026-11-01"), flagged)
+
+        assertEquals(listOf("a@example.com|m1", "a@example.com|m2"), once.unread.map { it.messageKey })
+        assertTrue(once.unread.all { it.flagged })
+        assertEquals(once, twice)
+    }
+
+    @Test
+    fun `labelling mail already unread marks that row flagged`() {
+        val origin = MessageOrigin("a@example.com", "m1", Instant.parse("2026-10-01T00:00:00Z"), "hotel.example")
+        val stub = Reservation.stub(origin, "Confirm")
+        val once = Absorb.absorb(Ledger(), emptyList(), listOf(stub), LocalDate.parse("2026-11-01"))
+        assertFalse(once.unread.single().flagged)
+
+        val twice = Absorb.absorb(
+            once, emptyList(), listOf(stub), LocalDate.parse("2026-11-01"), setOf("a@example.com|m1"),
+        )
+
+        assertEquals(1, twice.unread.size)
+        assertTrue(twice.unread.single().flagged)
+    }
+
+    @Test
     fun `two past round trip flights with no trip become one filed trip`() {
         val outbound = reservation(flight(departure = "2026-11-03T11:20"), "m1", "2026-10-01T00:00:00Z")
         val returning = reservation(

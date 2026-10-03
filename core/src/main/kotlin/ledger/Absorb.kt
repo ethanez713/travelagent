@@ -4,7 +4,13 @@ import java.time.LocalDate
 import java.util.Locale
 
 object Absorb {
-    fun absorb(ledger: Ledger, parsed: List<Reservation>, stubs: List<Reservation>, today: LocalDate): Ledger {
+    fun absorb(
+        ledger: Ledger,
+        parsed: List<Reservation>,
+        stubs: List<Reservation>,
+        today: LocalDate,
+        flagged: Set<String> = emptySet(),
+    ): Ledger {
         val ingested = Ingest.run(ledger.reservations, parsed)
         val reservations = ingested.reservations.map { row ->
             val created = row.reservationId in ingested.createdIds
@@ -13,7 +19,7 @@ object Absorb {
                 (row.filing == Filing.INBOX && effective.bookingStatus == BookingStatus.CANCELLED)
             if (background && row.filing != Filing.BACKGROUND) row.copy(filing = Filing.BACKGROUND) else row
         }
-        val updated = ledger.copy(reservations = reservations, unread = mergeUnread(ledger, stubs))
+        val updated = ledger.copy(reservations = reservations, unread = mergeUnread(ledger, stubs, flagged))
         val cities = Cities(PlaceDirectory.airports, ledger.settings.homePlaces, ledger.settings.regions)
         return fileThePast(updated, today, cities)
     }
@@ -47,26 +53,36 @@ object Absorb {
         return ledger.copy(trips = ledger.trips + created, reservations = reservations)
     }
 
-    private fun mergeUnread(ledger: Ledger, stubs: List<Reservation>): List<UnreadMail> {
+    private fun mergeUnread(ledger: Ledger, stubs: List<Reservation>, flagged: Set<String>): List<UnreadMail> {
         if (stubs.isEmpty()) return ledger.unread
         val ignored = ledger.ignoredSenders.map { it.lowercase(Locale.ROOT) }.toSet()
         val seen = ledger.unread.map { it.messageKey }.toMutableSet()
         val added = mutableListOf<UnreadMail>()
+        val upgrades = mutableSetOf<String>()
         for (stub in stubs) {
             val origin = stub.origin ?: continue
             val key = "${origin.accountEmail}|${origin.messageId}"
-            if (!seen.add(key)) continue
+            // You labelled it, so a sender you have ignored does not overrule you.
+            val isFlagged = key in flagged
+            if (!seen.add(key)) {
+                if (isFlagged) upgrades += key
+                continue
+            }
             val domain = origin.senderDomain
-            if (domain != null && domain.lowercase(Locale.ROOT) in ignored) continue
-            if (Suppression.isNonTravelSender(domain)) continue
+            if (!isFlagged && domain != null && domain.lowercase(Locale.ROOT) in ignored) continue
+            if (!isFlagged && Suppression.isNonTravelSender(domain)) continue
             added += UnreadMail(
                 messageKey = key,
                 subject = stub.title,
                 senderDomain = domain,
                 receivedAt = origin.receivedAt,
                 link = origin.link,
+                flagged = isFlagged,
             )
         }
-        return if (added.isEmpty()) ledger.unread else ledger.unread + added
+        val base = if (upgrades.isEmpty()) ledger.unread else ledger.unread.map { mail ->
+            if (mail.messageKey in upgrades && !mail.flagged) mail.copy(flagged = true) else mail
+        }
+        return if (added.isEmpty()) base else base + added
     }
 }

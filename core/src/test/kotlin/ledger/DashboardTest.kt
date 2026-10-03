@@ -169,6 +169,30 @@ class DashboardTest {
     }
 
     @Test
+    fun `flagged mail is listed first and is not hidden by an ignored or non-travel sender`() {
+        fun mail(key: String, sender: String, at: String, flagged: Boolean = false, state: UnreadMail.State = UnreadMail.State.NEW) =
+            UnreadMail(key, "subject $key", sender, java.time.Instant.parse(at), "link", state, flagged)
+        val ledger = Actions.ignoreSender(
+            Ledger(unread = listOf(
+                mail("plain-new", "airline.example", "2026-09-03T00:00:00Z"),
+                mail("plain-old", "airline.example", "2026-09-01T00:00:00Z"),
+                mail("flagged-old", "noise.example", "2026-08-01T00:00:00Z", flagged = true),
+                mail("flagged-card", "notification.capitalone.com", "2026-08-02T00:00:00Z", flagged = true),
+                mail("card", "notification.capitalone.com", "2026-09-05T00:00:00Z"),
+                mail("dismissed", "airline.example", "2026-09-06T00:00:00Z", flagged = true, state = UnreadMail.State.DISMISSED),
+            )),
+            "noise.example",
+        )
+
+        val dashboard = Dashboard.of(ledger, LocalDate.parse("2026-10-02"), PlaceDirectory.airports)
+
+        assertEquals(
+            listOf("flagged-card", "flagged-old", "plain-new", "plain-old"),
+            dashboard.unread.map { it.messageKey },
+        )
+    }
+
+    @Test
     fun `a missing bed carries the nights it leaves uncovered`() {
         val planned = trip(name = "Portland", start = "2026-11-10", end = "2026-11-13")
         val dashboard = Dashboard.of(Ledger(trips = listOf(planned)), LocalDate.parse("2026-10-02"), PlaceDirectory.airports)

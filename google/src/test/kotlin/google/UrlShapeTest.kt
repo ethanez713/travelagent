@@ -4,6 +4,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.buildJsonObject
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 
 /**
  * Google's REST surface uses custom-method URLs like `…/values:batchGet`. The colon is legal in
@@ -48,6 +49,20 @@ class UrlShapeTest {
             server.api<DriveApi>().listFiles("name = 'Ledger'")
             val drive = server.server.takeRequest().path!!
             assertEquals("/drive/v3/files", drive.substringBefore('?'))
+        }
+    }
+
+    @Test
+    fun `historyTypes is repeated rather than comma-joined`() = runBlocking {
+        TestServer().use { server ->
+            server.enqueue("""{"historyId":"2"}""")
+            server.api<GmailApi>().listHistory(startHistoryId = "1")
+
+            val path = server.server.takeRequest().path!!
+            val types = path.substringAfter('?').split('&').filter { it.startsWith("historyTypes=") }
+            assertEquals(listOf("historyTypes=messageAdded", "historyTypes=labelAdded"), types)
+            assertFalse(path.contains(","), path)
+            assertFalse(path.contains("%2C"), path)
         }
     }
 }

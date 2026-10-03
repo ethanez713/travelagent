@@ -1,11 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Only the ledger. The token store's Keystore key does not transfer, and scan state is
-     rebuilt by re-reading mail. -->
+     rebuilt by re-reading mail. Raw messages kept because you labelled them stay on the
+     device: a backup or a device transfer would copy whole emails off the phone. -->
 <data-extraction-rules>
     <cloud-backup>
         <include domain="file" path="ledger.json" />
+        <exclude domain="file" path="flagged/" />
     </cloud-backup>
     <device-transfer>
         <include domain="file" path="ledger.json" />
+        <exclude domain="file" path="flagged/" />
     </device-transfer>
 </data-extraction-rules>

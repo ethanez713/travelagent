@@ -13,6 +13,18 @@ data class MessageRef(
     val accountId: String,
     val messageId: String,
     val receivedAt: Instant? = null,
+    /**
+     * This id arrived because the Trip Ledger label was added to it. A message an earlier
+     * scan already scored and dropped is otherwise skipped, and the label cannot be cleared
+     * from here, so the flag would do nothing.
+     */
+    val labeled: Boolean = false,
+)
+
+/** One fetched message. [labelIds] is empty when the source has no label metadata. */
+class RawMail(
+    val bytes: ByteArray,
+    val labelIds: Set<String> = emptySet(),
 )
 
 /** Messages added since a stored cursor, and the cursor to store if this page is ingested. */
@@ -32,11 +44,23 @@ class CursorExpired(val accountId: String, val cursor: String) :
 interface MailSource {
     suspend fun search(query: MailQuery): List<MessageRef>
     suspend fun fetchRaw(ref: MessageRef): ByteArray
+
+    /** [fetchRaw] plus the label ids on the message, when the source has them. */
+    suspend fun fetch(ref: MessageRef): RawMail = RawMail(fetchRaw(ref))
+
     suspend fun cursor(accountId: String): String?
+
     /**
-     * Messages added since [cursor]. `null` means this source has no incremental API (a corpus
-     * replay) and the caller should `search`. A cursor Gmail will no longer honour throws
-     * [CursorExpired] instead.
+     * Id of the label named [name], or null when this source has no labels or the mailbox has
+     * none by that name. A missing label is not an error.
      */
-    suspend fun changesSince(accountId: String, cursor: String): MailChanges? = null
+    suspend fun labelId(name: String): String? = null
+
+    /**
+     * Messages added since [cursor], plus any message [labelId] was applied to — labelling an
+     * older message does not add the message, it only adds the label. A null return means this
+     * source has no incremental API (a corpus replay) and the caller should `search`. A cursor
+     * Gmail will no longer honour throws [CursorExpired] instead.
+     */
+    suspend fun changesSince(accountId: String, cursor: String, labelId: String? = null): MailChanges? = null
 }

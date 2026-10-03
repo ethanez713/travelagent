@@ -34,6 +34,8 @@ data class UnreadMail(
     val receivedAt: Instant,
     val link: String,
     val state: State = State.NEW,
+    /** You applied the Trip Ledger label. Ignored senders and non-travel senders do not hide it. */
+    val flagged: Boolean = false,
 ) {
     @Serializable
     enum class State { NEW, DISMISSED, ENTERED }

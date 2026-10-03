@@ -79,10 +79,21 @@ object CandidateQuery {
         val shape = listOfNotNull(
             STRUCTURAL,
             SENDERS,
+            FLAGGED_LABEL_QUERY,
             "has:attachment".takeIf { withAttachments },
         ).joinToString(" OR ")
         return "newer_than:${months}m AND ($shape)"
     }
+
+    /**
+     * The label you apply in Gmail to a message the scan missed. The app reads it and never
+     * creates it: the scope is `gmail.readonly`.
+     *
+     * Search spells a label by lowercasing it and turning spaces into hyphens. History records
+     * and message `labelIds` carry the id (`Label_…`), which [MailSource.labelId] resolves.
+     */
+    const val FLAGGED_LABEL_NAME = "Trip Ledger"
+    const val FLAGGED_LABEL_QUERY = "label:trip-ledger"
 
     /** The manual queue: a label you apply in Gmail, read but never written. */
     const val MANUAL_LABEL = "TripLedger/inbox"

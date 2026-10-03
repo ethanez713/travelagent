@@ -80,13 +80,16 @@ class GmailApiSourceTest {
             )
 
             val changes = GmailApiSource(server.api<GmailApi>())
-                .changesSince("me@example.com", "9")
+                .changesSince("me@example.com", "9", labelId = null)
 
             assertEquals(listOf("a", "b", "c"), changes.added.map { it.messageId })
             assertEquals("11", changes.newCursor)
             val first = server.server.takeRequest()
             assertTrue(first.path!!.contains("startHistoryId=9"), first.path)
-            assertTrue(first.path!!.contains("historyTypes=messageAdded"), first.path)
+            assertEquals(
+                listOf("historyTypes=messageAdded", "historyTypes=labelAdded"),
+                first.path!!.substringAfter('?').split('&').filter { it.startsWith("historyTypes=") },
+            )
         }
     }
 
@@ -96,7 +99,7 @@ class GmailApiSourceTest {
             server.enqueue("""{"historyId":"12"}""")
 
             val changes = GmailApiSource(server.api<GmailApi>())
-                .changesSince("me@example.com", "12")
+                .changesSince("me@example.com", "12", labelId = null)
 
             assertEquals(emptyList(), changes.added)
             assertEquals("12", changes.newCursor)
@@ -109,9 +112,56 @@ class GmailApiSourceTest {
             server.enqueue("""{"error":{"code":404,"message":"Requested entity was not found."}}""", code = 404)
 
             assertFailsWith<CursorExpired> {
-                GmailApiSource(server.api<GmailApi>()).changesSince("me@example.com", "stale")
+                GmailApiSource(server.api<GmailApi>()).changesSince("me@example.com", "stale", labelId = null)
             }
             assertEquals(1, server.server.requestCount)
+        }
+    }
+
+    @Test
+    fun `Trip Ledger resolves by name and a missing label is absent, not an error`() = runBlocking {
+        TestServer().use { server ->
+            server.enqueue("""{"labels":[{"id":"INBOX","name":"INBOX"},{"id":"Label_42","name":"Trip Ledger"}]}""")
+            val id = GmailApiSource(server.api<GmailApi>()).labelId("Trip Ledger")
+            assertEquals("Label_42", id)
+            assertEquals("/gmail/v1/users/me/labels", server.server.takeRequest().path)
+        }
+        TestServer().use { server ->
+            server.enqueue("""{"labels":[{"id":"INBOX","name":"INBOX"}]}""")
+            assertEquals(null, GmailApiSource(server.api<GmailApi>()).labelId("Trip Ledger"))
+        }
+    }
+
+    @Test
+    fun `a labelAdded record brings in a message that was not added since the cursor`() = runBlocking {
+        TestServer().use { server ->
+            server.enqueue(
+                """{"history":[{"messagesAdded":[{"message":{"id":"new"}}],
+                    "labelsAdded":[
+                        {"message":{"id":"old","labelIds":["INBOX","Label_42"]},"labelIds":["Label_42"]},
+                        {"message":{"id":"starred"},"labelIds":["STARRED"]}
+                    ]}],"historyId":"11"}""",
+            )
+
+            val changes = GmailApiSource(server.api<GmailApi>())
+                .changesSince("me@example.com", "9", labelId = "Label_42")
+
+            assertEquals(listOf("new", "old"), changes.added.map { it.messageId })
+            assertEquals(listOf(false, true), changes.added.map { it.labeled })
+            assertEquals("11", changes.newCursor)
+        }
+    }
+
+    @Test
+    fun `a fetched message carries the label ids Gmail returned with its raw bytes`() = runBlocking {
+        val encoded = Base64.getUrlEncoder().encodeToString("From: a@b.example\r\n\r\nbody".toByteArray())
+        TestServer().use { server ->
+            server.enqueue("""{"id":"m1","labelIds":["INBOX","Label_42"],"raw":"$encoded"}""")
+
+            val mail = GmailApiSource(server.api<GmailApi>()).fetch(MessageRef("me@example.com", "m1"))
+
+            assertEquals("From: a@b.example\r\n\r\nbody", String(mail.bytes))
+            assertEquals(setOf("INBOX", "Label_42"), mail.labelIds)
         }
     }
 }

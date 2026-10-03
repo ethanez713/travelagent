@@ -1,11 +1,13 @@
 package google
 
+import kotlin.jvm.JvmSuppressWildcards
 import kotlinx.serialization.Serializable
 import ledger.CursorExpired
 import ledger.MailChanges
 import ledger.MailQuery
 import ledger.MailSource
 import ledger.MessageRef
+import ledger.RawMail
 import retrofit2.http.GET
 import retrofit2.http.Path
 import retrofit2.http.Query
@@ -25,10 +27,17 @@ data class GmailMessageList(
 data class GmailMessage(
     val id: String,
     val threadId: String? = null,
+    val labelIds: List<String> = emptyList(),
     val internalDate: String? = null,
     val historyId: String? = null,
     val raw: String? = null,
 )
+
+@Serializable
+data class GmailLabel(val id: String, val name: String = "")
+
+@Serializable
+data class GmailLabelList(val labels: List<GmailLabel> = emptyList())
 
 @Serializable
 data class GmailProfile(
@@ -54,10 +63,17 @@ interface GmailApi {
         @Query("format") format: String = "raw",
     ): GmailMessage
 
+    @GET("gmail/v1/users/me/labels")
+    suspend fun listLabels(): GmailLabelList
+
+    /**
+     * `historyTypes` is repeated (`historyTypes=messageAdded&historyTypes=labelAdded`).
+     * One comma-joined value is a different query and does not ask for both.
+     */
     @GET("gmail/v1/users/me/history")
     suspend fun listHistory(
         @Query("startHistoryId") startHistoryId: String,
-        @Query("historyTypes") historyTypes: String = "messageAdded",
+        @Query("historyTypes") historyTypes: List<@JvmSuppressWildcards String> = listOf("messageAdded", "labelAdded"),
         @Query("pageToken") pageToken: String? = null,
         @Query("maxResults") maxResults: Int = 500,
     ): GmailHistoryList
@@ -78,6 +94,13 @@ data class GmailHistoryList(
 data class GmailHistory(
     val id: String? = null,
     val messagesAdded: List<GmailHistoryAdded> = emptyList(),
+    val labelsAdded: List<GmailLabelChange> = emptyList(),
+)
+
+@Serializable
+data class GmailLabelChange(
+    val message: GmailMessageId? = null,
+    val labelIds: List<String> = emptyList(),
 )
 
 @Serializable
@@ -119,17 +142,24 @@ class GmailApiSource(
         return refs.take(query.maxResults)
     }
 
-    override suspend fun fetchRaw(ref: MessageRef): ByteArray {
+    override suspend fun fetch(ref: MessageRef): RawMail {
         pace()
         val message = api.getMessage(ref.messageId, format = "raw")
-        val raw = message.raw ?: return ByteArray(0)
-        return Base64.getUrlDecoder().decode(raw.filterNot(Char::isWhitespace))
+        val labels = message.labelIds.toSet()
+        val raw = message.raw ?: return RawMail(ByteArray(0), labels)
+        return RawMail(Base64.getUrlDecoder().decode(raw.filterNot(Char::isWhitespace)), labels)
     }
+
+    override suspend fun fetchRaw(ref: MessageRef): ByteArray = fetch(ref).bytes
 
     override suspend fun cursor(accountId: String): String? = api.profile().historyId
 
-    override suspend fun changesSince(accountId: String, cursor: String): MailChanges {
+    override suspend fun labelId(name: String): String? =
+        api.listLabels().labels.firstOrNull { it.name.equals(name, ignoreCase = true) }?.id
+
+    override suspend fun changesSince(accountId: String, cursor: String, labelId: String?): MailChanges {
         val added = linkedSetOf<String>()
+        val labeled = linkedSetOf<String>()
         var pageToken: String? = null
         var newCursor = cursor
         try {
@@ -137,6 +167,18 @@ class GmailApiSource(
                 val page = api.listHistory(startHistoryId = cursor, pageToken = pageToken)
                 page.history.forEach { record ->
                     record.messagesAdded.mapNotNull { it.message?.id }.forEach { added += it }
+                    if (labelId != null) {
+                        // The record's labelIds are the ones just added. The nested message
+                        // lists every label it carries, and matching those would re-fetch it
+                        // on every later label change.
+                        record.labelsAdded
+                            .filter { labelId in it.labelIds }
+                            .mapNotNull { it.message?.id }
+                            .forEach { id ->
+                                labeled += id
+                                added += id
+                            }
+                    }
                 }
                 newCursor = page.historyId ?: newCursor
                 pageToken = page.nextPageToken
@@ -146,7 +188,7 @@ class GmailApiSource(
             throw failure
         }
         return MailChanges(
-            added = added.map { MessageRef(accountId, it) },
+            added = added.map { MessageRef(accountId, it, labeled = it in labeled) },
             newCursor = newCursor,
         )
     }
