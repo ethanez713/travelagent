@@ -98,7 +98,7 @@ class DashboardTest {
 
     @Test
     fun `a booking proposed for a past trip, or for none, is left to sort`() {
-        val today = LocalDate.parse("2026-10-02")
+        val today = LocalDate.parse("2026-09-28")
         val august = trip(name = "August", start = null, end = null)
         val out = reservation(
             flight(number = "1", departure = "2026-08-23T08:00", confirmation = "OUT",
@@ -127,6 +127,77 @@ class DashboardTest {
         assertEquals(setOf(back.reservationId, undated.reservationId), sorted.map { it.reservation.reservationId }.toSet())
         assertEquals(august.id, sorted.single { it.reservation.reservationId == back.reservationId }.proposed?.id)
         assertEquals(listOf(back.reservationId), dashboard.past.single().pending.map { it.reservationId })
+    }
+
+    @Test
+    fun `a finished booking is not surfaced, but one ending today or with no date is`() {
+        val today = LocalDate.parse("2026-10-02")
+        fun inbox(number: String, departure: String) = reservation(
+            flight(number = number, departure = departure, confirmation = "C$number",
+                from = "Portland (PDX)", to = "Chicago O'Hare (ORD)"),
+            "m$number",
+        )
+        val yesterday = inbox("1", "2026-08-01T18:00")
+        val ending = inbox("2", "2026-10-02T18:00")
+        val undated = reservation(
+            flight(number = "3", confirmation = "C3", from = "Verona", to = "Trieste").copy(start = null),
+            "m3",
+        )
+        val ledger = Ledger(
+            settings = Settings(homePlaces = listOf("Chicago")),
+            reservations = listOf(yesterday, ending, undated),
+        )
+
+        val dashboard = Dashboard.of(ledger, today, PlaceDirectory.airports)
+
+        val sorted = dashboard.toSort.filterIsInstance<InboxItem.File>().map { it.reservation.reservationId }.toSet()
+        val suggested = dashboard.upcoming.flatMap { it.pending }.map { it.reservationId }.toSet()
+        assertFalse(yesterday.reservationId in sorted + suggested)
+        assertTrue(ending.reservationId in suggested)
+        assertTrue(undated.reservationId in sorted)
+    }
+
+    @Test
+    fun `a suggestion made only of finished bookings is shown nowhere`() {
+        val today = LocalDate.parse("2026-10-02")
+        val out = reservation(
+            flight(number = "1", departure = "2026-09-10T08:00", confirmation = "OUT",
+                from = "Chicago O'Hare (ORD)", to = "Portland (PDX)"),
+            "out",
+        )
+        val back = reservation(
+            flight(number = "2", departure = "2026-09-14T08:00", confirmation = "BACK",
+                from = "Portland (PDX)", to = "Chicago O'Hare (ORD)"),
+            "back",
+        )
+        val ledger = Ledger(settings = Settings(homePlaces = listOf("Chicago")), reservations = listOf(out, back))
+
+        val dashboard = Dashboard.of(ledger, today, PlaceDirectory.airports)
+
+        assertTrue(dashboard.upcoming.isEmpty())
+        assertTrue(dashboard.past.isEmpty())
+        assertTrue(dashboard.toSort.isEmpty())
+    }
+
+    @Test
+    fun `a change between two bookings that are both over is not left to sort`() {
+        val today = LocalDate.parse("2026-10-02")
+        fun filed(departure: String, message: String, received: String) = reservation(
+            flight(number = "100", departure = departure, confirmation = "CHG1",
+                from = "Portland (PDX)", to = "Denver (DEN)"),
+            message,
+            received,
+        )
+        val older = filed("2026-10-01T09:00", "old", "2026-08-01T00:00:00Z")
+        val newer = filed("2026-10-01T10:00", "new", "2026-09-01T00:00:00Z")
+        val ledger = Ledger(
+            settings = Settings(homePlaces = listOf("Chicago")),
+            reservations = listOf(older, newer),
+        )
+
+        val dashboard = Dashboard.of(ledger, today, PlaceDirectory.airports)
+
+        assertTrue(dashboard.toSort.none { it is InboxItem.Change })
     }
 
     @Test
