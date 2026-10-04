@@ -109,7 +109,7 @@ private fun gettingThere(legs: List<Reservation>, cities: Cities): ItemResult {
     if (legs.any { cities.cityOf(it.effective().parsed.fromName) == null }) {
         return unknown(ChecklistItem.GETTING_THERE, "a departure city does not resolve")
     }
-    return missing(ChecklistItem.GETTING_THERE, "no leg departs home")
+    return missing(ChecklistItem.GETTING_THERE, "nothing booked leaving home")
 }
 
 private fun gettingBack(legs: List<Reservation>, cities: Cities): ItemResult {
@@ -119,7 +119,7 @@ private fun gettingBack(legs: List<Reservation>, cities: Cities): ItemResult {
     if (legs.any { cities.cityOf(it.effective().parsed.toName) == null }) {
         return unknown(ChecklistItem.GETTING_BACK, "an arrival city does not resolve")
     }
-    return missing(ChecklistItem.GETTING_BACK, "no leg arrives home")
+    return missing(ChecklistItem.GETTING_BACK, "nothing booked back home")
 }
 
 private fun backWithoutHome(legs: List<Reservation>, cities: Cities): ItemResult {

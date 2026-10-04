@@ -10,15 +10,15 @@ data class SheetPage(val title: String, val rows: List<List<String>>)
  */
 object SheetPages {
     const val TRIPS = "Trips"
-    const val ALL_BOOKINGS = "All bookings"
+    const val UPCOMING_BOOKINGS = "Upcoming bookings"
 
     fun of(ledger: Ledger, today: LocalDate, places: PlaceDirectory): List<SheetPage> {
         val dashboard = Dashboard.of(ledger, today, places)
-        val taken = mutableSetOf(TRIPS, ALL_BOOKINGS)
+        val taken = mutableSetOf(TRIPS, UPCOMING_BOOKINGS)
         val titled = dashboard.upcoming.map { view -> view to uniqueTitle(view.trip.displayName, taken) }
         return listOf(SheetPage(TRIPS, summaryRows(titled))) +
             titled.map { (view, title) -> SheetPage(title, tripRows(view)) } +
-            listOf(SheetPage(ALL_BOOKINGS, bookingRows(ledger, titled)))
+            listOf(SheetPage(UPCOMING_BOOKINGS, bookingRows(ledger, today, titled)))
     }
 
     private fun summaryRows(titled: List<Pair<TripView, String>>): List<List<String>> =
@@ -43,52 +43,69 @@ object SheetPages {
             view.checklist.items.map { item -> listOf(item.title, item.state.word, item.detailCell()) }
         }
         val bookings = view.members
+            .filter { it.effective().bookingStatus != BookingStatus.CANCELLED }
             .sortedWith(compareBy(nullsLast()) { it.effective().dateSpan?.start })
-            .map { booking ->
-                listOf(booking.headline(), booking.whenLine(), booking.effective().bookingStatus.wire)
-            }
+            .map { booking -> listOf(booking.label(), booking.whenLine(withYear = true)) }
         val booked = if (bookings.isEmpty()) listOf(listOf("Nothing booked yet.")) else bookings
         return listOf(listOf("Item", "Status", "Detail")) +
             checklist +
             listOf(BLANK) +
-            listOf(listOf("Booking", "When", "Status")) +
+            listOf(listOf("Booking", "When")) +
             booked
     }
 
     private fun ItemResult.detailCell(): String {
         val note = when (state) {
             ItemResult.State.MISSING, ItemResult.State.UNKNOWN -> brief
-            else -> because.orEmpty()
+            ItemResult.State.NOT_NEEDED, ItemResult.State.HANDLED -> detail
+            ItemResult.State.DONE -> when {
+                item == ChecklistItem.BEDS && evidence.isEmpty() -> "no nights away"
+                item == ChecklistItem.CONNECTIONS -> "each leg leaves from where the last one arrived"
+                else -> evidence.joinToString("; ") { "${it.headline()} ${it.whenLine(withYear = true)}" }
+            }
         }
         return if (item == null && note.equals(title, ignoreCase = true)) "" else note
     }
 
-    private fun bookingRows(ledger: Ledger, titled: List<Pair<TripView, String>>): List<List<String>> {
+    private fun bookingRows(
+        ledger: Ledger,
+        today: LocalDate,
+        titled: List<Pair<TripView, String>>,
+    ): List<List<String>> {
         val tripOf = titled.flatMap { (view, title) -> view.members.map { it.reservationId to title } }.toMap()
+        val duringOf = titled.flatMap { (view, title) -> view.background.map { it.reservationId to title } }.toMap()
         val tripsById = ledger.trips.associateBy { it.id }
         val rows = ledger.reservations
-            .filter { it.supersededBy == null && it.filing != Filing.NOT_MINE }
+            .filter {
+                it.supersededBy == null && it.filing != Filing.NOT_MINE &&
+                    it.effective().bookingStatus != BookingStatus.CANCELLED && !it.isOver(today)
+            }
             .sortedWith(compareBy(nullsLast()) { it.effective().dateSpan?.start })
             .map { reservation ->
                 listOf(
-                    reservation.headline(),
-                    reservation.whenLine(),
-                    where(reservation, tripOf, tripsById),
-                    reservation.effective().bookingStatus.wire,
+                    reservation.label(),
+                    reservation.whenLine(withYear = true),
+                    where(reservation, tripOf, duringOf, tripsById),
                 )
             }
-        val body = if (rows.isEmpty()) listOf(listOf("Nothing booked yet.")) else rows
-        return listOf(listOf("Booking", "When", "Trip", "Status")) + body
+        val body = if (rows.isEmpty()) listOf(listOf("Nothing upcoming.")) else rows
+        return listOf(listOf("Booking", "When", "Trip")) + body
     }
+
+    private fun Reservation.label(): String =
+        if (effective().bookingStatus == BookingStatus.HELD) "${headline()} · held" else headline()
 
     private fun where(
         reservation: Reservation,
         tripOf: Map<String, String>,
+        duringOf: Map<String, String>,
         tripsById: Map<String, Trip>,
     ): String {
         tripOf[reservation.reservationId]?.let { return it }
-        if (reservation.filing == Filing.BACKGROUND) return "also then"
-        return reservation.tripId?.let { tripsById[it]?.displayName } ?: "to sort"
+        if (reservation.filing == Filing.BACKGROUND) {
+            return duringOf[reservation.reservationId]?.let { "during $it" }.orEmpty()
+        }
+        return reservation.tripId?.let { tripsById[it]?.displayName } ?: NOT_ON_A_TRIP
     }
 
     private fun uniqueTitle(raw: String, taken: MutableSet<String>): String {
@@ -106,6 +123,7 @@ object SheetPages {
         return candidate
     }
 
+    private const val NOT_ON_A_TRIP = "not on a trip yet"
     private val BLANK = listOf("")
     private const val MAX_TITLE = 100
     private val ILLEGAL_TITLE = Regex("""[:\\/?*\[\]\p{Cntrl}]""")

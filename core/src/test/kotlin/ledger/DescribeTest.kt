@@ -65,4 +65,28 @@ class DescribeTest {
         val bare = reservation(lodging().copy(provider = null, title = "Studio by the park"))
         assertEquals("Studio by the park", bare.headline())
     }
+
+    @Test
+    fun `a place that already starts with the provider is not named twice`() {
+        val venue = reservation(
+            lodging(provider = "Corner Bistro").copy(fromName = "Corner Bistro, Chicago"),
+        )
+        assertEquals("Corner Bistro, Chicago", venue.headline())
+        val other = reservation(lodging(provider = "Hyatt").copy(fromName = "Hyatt Regency Seattle"))
+        assertEquals("Hyatt Regency Seattle", other.headline())
+        val flight = reservation(flight(carrier = "AA", number = "1", from = "AAA", to = "BBB"))
+        assertEquals("AA 1 AAA→BBB", flight.headline())
+    }
+
+    @Test
+    fun `a year goes on every date when asked for, and a stay across New Year names both`() {
+        val leg = reservation(flight(departure = "2026-11-21T08:00"))
+        assertEquals("21 Nov 08:00", leg.whenLine())
+        assertEquals("21 Nov 2026 08:00", leg.whenLine(withYear = true))
+        val stay = reservation(lodging(checkIn = "2026-11-21", checkOut = "2026-11-24"))
+        assertEquals("21–24 Nov 2026", stay.whenLine(withYear = true))
+        val newYear = reservation(lodging(checkIn = "2026-12-30", checkOut = "2027-01-02"))
+        assertEquals("30 Dec 2026–2 Jan 2027", newYear.whenLine(withYear = true))
+        assertEquals("30 Dec–2 Jan", newYear.whenLine())
+    }
 }

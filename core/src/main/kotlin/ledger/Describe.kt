@@ -33,6 +33,7 @@ private fun Reservation.whoAndRoute(): String {
     val from = shortPlace(parsed.fromName)
     val to = shortPlace(parsed.toName)
     val route = if (from != null && to != null) "$from→$to" else from ?: to
+    if (route != null && who.isNotEmpty() && route.startsWithName(who)) return route
     return listOfNotNull(who.takeIf { it.isNotEmpty() }, route).joinToString(" ")
 }
 
@@ -44,6 +45,9 @@ val ChecklistItem.label: String
         ChecklistItem.CONNECTIONS -> "connections"
         ChecklistItem.GETTING_AROUND -> "getting around"
     }
+
+private fun String.startsWithName(name: String): Boolean =
+    equals(name, ignoreCase = true) || startsWith("$name ", ignoreCase = true) || startsWith("$name,", ignoreCase = true)
 
 /** `Tokyo Narita (NRT)` → `NRT`; `New York, NY - Moynihan Train Hall` → `New York, NY`. */
 private fun shortPlace(name: String?): String? {
@@ -144,18 +148,25 @@ fun TripView.longDateLine(): String {
     }
 }
 
-/** `21 Nov 08:00` for a timed leg, `21–24 Nov` for a stay. */
-fun Reservation.whenLine(): String {
+/** `21 Nov 08:00` for a timed leg, `21–24 Nov` for a stay; with [withYear], `21 Nov 2026 08:00` and `21–24 Nov 2026`. */
+fun Reservation.whenLine(withYear: Boolean = false): String {
     val parsed = effective().parsed
     val from = parsed.start
     val to = parsed.end
     return when {
         from == null && to == null -> "no date"
-        from != null && to != null && from.date != to.date -> dayRange(from.date, to.date)
+        from != null && to != null && from.date != to.date -> stayRange(from.date, to.date, withYear)
         else -> (from ?: to)!!.let {
-            if (it.precision == Precision.DATETIME) it.value.format(DAY_TIME) else it.date.format(DAY_MONTH)
+            if (it.precision == Precision.DATETIME) it.value.format(if (withYear) YEAR_DAY_TIME else DAY_TIME)
+            else it.date.format(if (withYear) YEAR_DAY_MONTH else DAY_MONTH)
         }
     }
+}
+
+private fun stayRange(first: LocalDate, last: LocalDate, withYear: Boolean): String = when {
+    !withYear -> dayRange(first, last)
+    first.year == last.year -> "${dayRange(first, last)} ${last.year}"
+    else -> "${first.format(YEAR_DAY_MONTH)}–${last.format(YEAR_DAY_MONTH)}"
 }
 
 private fun String.sentence(): String = replaceFirstChar { it.titlecase(Locale.ROOT) }
@@ -163,5 +174,7 @@ private fun String.sentence(): String = replaceFirstChar { it.titlecase(Locale.R
 private const val NAMED_RUNS = 2
 private val MONTH_PREFIX = Regex("""^\d{4}-\d{2} """)
 private val DAY_MONTH: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
+private val YEAR_DAY_MONTH: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH)
+private val YEAR_DAY_TIME: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM yyyy HH:mm", Locale.ENGLISH)
 private val DAY_TIME: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM HH:mm", Locale.ENGLISH)
 private val WEEKDAY: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH)

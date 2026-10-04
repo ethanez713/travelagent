@@ -82,7 +82,7 @@ class SheetPagesTest {
                 "Portland",
                 "21–29 Nov 2026",
                 "4 of 6",
-                "Getting back · no leg arrives home; Book the ferry",
+                "Getting back · nothing booked back home; Book the ferry",
             ),
             summary[1],
         )
@@ -91,24 +91,23 @@ class SheetPagesTest {
         assertEquals(listOf("Someday", "no dates yet", "", ""), summary[4])
         assertTrue(summary.none { it[0] == "March" })
         assertEquals(
-            listOf("Trips", "Portland", "=1+1", "Denver", "Someday", "All bookings"),
+            listOf("Trips", "Portland", "=1+1", "Denver", "Someday", "Upcoming bookings"),
             pages.map { it.title },
         )
 
         assertEquals(
             listOf(
                 listOf("Item", "Status", "Detail"),
-                listOf("Getting there", "done", "WN 8169 ORD→PDX 2026-11-21"),
-                listOf("Getting back", "missing", "no leg arrives home"),
-                listOf("A bed every night", "done", "Marriott 2026-11-21"),
-                listOf("Connections", "done", "WN 8169 ORD→PDX 2026-11-21"),
-                listOf("Getting around", "not needed", "not needed · walking"),
+                listOf("Getting there", "done", "WN 3581 ORD→PDX 21 Nov 2026 08:00"),
+                listOf("Getting back", "missing", "nothing booked back home"),
+                listOf("A bed every night", "done", "Marriott 21–29 Nov 2026"),
+                listOf("Connections", "done", "each leg leaves from where the last one arrived"),
+                listOf("Getting around", "not needed", "walking"),
                 listOf("Book the ferry", "missing", ""),
                 listOf(""),
-                listOf("Booking", "When", "Status"),
-                listOf("WN 8169 ORD→PDX", "21 Nov 08:00", "confirmed"),
-                listOf("Marriott", "21–29 Nov", "confirmed"),
-                listOf("DL 1 ORD→SEA", "22 Nov 09:00", "cancelled"),
+                listOf("Booking", "When"),
+                listOf("WN 3581 ORD→PDX", "21 Nov 2026 08:00"),
+                listOf("Marriott", "21–29 Nov 2026"),
             ),
             pages.single { it.title == "Portland" }.rows,
         )
@@ -117,24 +116,22 @@ class SheetPagesTest {
                 listOf("Item", "Status", "Detail"),
                 listOf("Add dates or a booking to start the checklist."),
                 listOf(""),
-                listOf("Booking", "When", "Status"),
+                listOf("Booking", "When"),
                 listOf("Nothing booked yet."),
             ),
             pages.single { it.title == "Someday" }.rows,
         )
-        assertTrue(pages.single { it.title == "Denver" }.rows.any { it == listOf("UA 50 ORD→DEN", "1 Feb 09:00", "confirmed") })
+        assertTrue(pages.single { it.title == "Denver" }.rows.any { it == listOf("UA 50 ORD→DEN", "1 Feb 2027 09:00") })
 
         assertEquals(
             listOf(
-                listOf("Booking", "When", "Trip", "Status"),
-                listOf("Marriott", "1–4 Mar", "March", "confirmed"),
-                listOf("WN 8169 ORD→PDX", "21 Nov 08:00", "Portland", "confirmed"),
-                listOf("Marriott", "21–29 Nov", "Portland", "confirmed"),
-                listOf("DL 1 ORD→SEA", "22 Nov 09:00", "Portland", "cancelled"),
-                listOf("Cafe", "20–21 Dec", "also then", "confirmed"),
-                listOf("UA 50 ORD→DEN", "1 Feb 09:00", "Denver", "confirmed"),
+                listOf("Booking", "When", "Trip"),
+                listOf("WN 3581 ORD→PDX", "21 Nov 2026 08:00", "Portland"),
+                listOf("Marriott", "21–29 Nov 2026", "Portland"),
+                listOf("Cafe", "20–21 Dec 2026", ""),
+                listOf("UA 50 ORD→DEN", "1 Feb 2027 09:00", "Denver"),
             ),
-            pages.single { it.title == "All bookings" }.rows,
+            pages.single { it.title == "Upcoming bookings" }.rows,
         )
 
         assertTrue(blob.contains("=1+1"))
@@ -143,6 +140,60 @@ class SheetPagesTest {
             "FLIGHTSECRET", "STAYSECRET", "CANCELSECRET", "PASTSECRET", "BACKSECRET", "INBOXSECRET", "NOTMINESECRET",
             "reservation_", "trip_", "@", "item_secret", "GETTING_", "NOT_NEEDED", "CANCELLED", "FILED", "INBOX",
         ).forEach { secret -> assertFalse(blob.contains(secret), secret) }
+    }
+
+    @Test
+    fun `the bookings tab names what a booking falls during, marks held ones and omits what is over`() {
+        val portland = trip(name = "2026-11 Portland", start = "2026-11-21", end = "2026-11-29")
+        val going = filed(
+            portland,
+            flight(carrier = "WN", number = "1", departure = "2026-11-21T08:00", confirmation = "A",
+                from = "Chicago O'Hare (ORD)", to = "Portland (PDX)"),
+            "out",
+        )
+        val back = filed(
+            portland,
+            flight(carrier = "WN", number = "2", departure = "2026-11-29T08:00", confirmation = "B",
+                from = "Portland (PDX)", to = "Chicago O'Hare (ORD)"),
+            "back",
+        )
+        val dinner = reservation(
+            lodging(provider = "Corner Bistro", confirmation = "D", checkIn = "2026-11-25", checkOut = "2026-11-26"),
+            "dinner",
+        ).copy(filing = Filing.BACKGROUND)
+        val held = reservation(
+            flight(carrier = "UA", number = "9", departure = "2027-03-01T09:00", confirmation = "H",
+                status = BookingStatus.HELD, from = "Chicago O'Hare (ORD)", to = "Denver (DEN)"),
+            "held",
+        ).copy(filing = Filing.FILED, tripId = portland.id)
+        val over = reservation(
+            flight(carrier = "UA", number = "7", departure = "2026-09-01T09:00", confirmation = "O",
+                from = "Chicago O'Hare (ORD)", to = "Denver (DEN)"),
+            "over",
+        )
+        val undated = reservation(
+            flight(number = "3", confirmation = "U", from = "Verona", to = "Trieste").copy(start = null),
+            "undated",
+        )
+        val ledger = Ledger(
+            settings = Settings(homePlaces = listOf("Chicago")),
+            trips = listOf(portland),
+            reservations = listOf(going, back, dinner, held, over, undated),
+        )
+
+        val rows = SheetPages.of(ledger, today, places).single { it.title == "Upcoming bookings" }.rows
+
+        assertEquals(
+            listOf(
+                listOf("Booking", "When", "Trip"),
+                listOf("WN 1 ORD→PDX", "21 Nov 2026 08:00", "Portland"),
+                listOf("Corner Bistro", "25–26 Nov 2026", "during Portland"),
+                listOf("WN 2 PDX→ORD", "29 Nov 2026 08:00", "Portland"),
+                listOf("UA 9 ORD→DEN · held", "1 Mar 2027 09:00", "Portland"),
+            ),
+            rows.dropLast(1),
+        )
+        assertEquals(listOf("UA 3 Verona→Trieste", "no date", "not on a trip yet"), rows.last())
     }
 
     @Test
@@ -156,7 +207,7 @@ class SheetPagesTest {
             trip(name = "Joe's trip: east", start = "2026-11-05", end = "2026-11-06"),
             trip(name = "NYC: Thanksgiving / family?", start = "2026-11-06", end = "2026-11-07"),
             trip(name = "Trips", start = "2026-11-07", end = "2026-11-08"),
-            trip(name = "All bookings", start = "2026-11-08", end = "2026-11-09"),
+            trip(name = "Upcoming bookings", start = "2026-11-08", end = "2026-11-09"),
             trip(name = "2026-11 Portland", start = "2026-11-09", end = "2026-11-10"),
             trip(name = "Portland", start = "2026-11-12", end = "2026-11-13"),
         )
@@ -165,7 +216,7 @@ class SheetPagesTest {
         val tripTitles = titles.drop(1).dropLast(1)
 
         assertEquals("Trips", titles.first())
-        assertEquals("All bookings", titles.last())
+        assertEquals("Upcoming bookings", titles.last())
         assertEquals(
             listOf(
                 "Trip",
@@ -175,7 +226,7 @@ class SheetPagesTest {
                 "Joe's trip east",
                 "NYC Thanksgiving family",
                 "Trips (2)",
-                "All bookings (2)",
+                "Upcoming bookings (2)",
                 "Portland",
                 "Portland (2)",
             ),
@@ -186,7 +237,7 @@ class SheetPagesTest {
         assertTrue(tripTitles.all { it.length <= 100 && it.isNotBlank() })
         assertTrue(tripTitles.none { Regex("""[:\\/?*\[\]]""").containsMatchIn(it) })
         assertTrue(pages.drop(1).dropLast(1).all { it.rows.first() == listOf("Item", "Status", "Detail") })
-        assertEquals(listOf("Booking", "When", "Trip", "Status"), pages.last().rows.first())
+        assertEquals(listOf("Booking", "When", "Trip"), pages.last().rows.first())
     }
 
     private fun filed(trip: Trip, parsed: ParsedReservation, messageId: String) =

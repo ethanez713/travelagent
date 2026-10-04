@@ -48,16 +48,16 @@ class SheetExportTest {
             val structure = requests[2]
             assertTrue(structure.path!!.substringBefore('?').endsWith(":batchUpdate"))
             val (added, deleted) = tabs(structure)
-            assertEquals(listOf("Trips", "=1+1", "All bookings"), added)
+            assertEquals(listOf("Trips", "=1+1", "Upcoming bookings"), added)
             assertEquals(listOf(0), deleted)
             assertAddsBeforeDeletes(structure)
 
-            assertEquals(listOf("'Trips'", "'=1+1'", "'All bookings'"), clearRanges(requests[3]))
+            assertEquals(listOf("'Trips'", "'=1+1'", "'Upcoming bookings'"), clearRanges(requests[3]))
             val written = writtenRows(requests[4])
             assertEquals("RAW", valueInput(requests[4]))
             assertEquals(listOf("Trip", "Dates", "Done", "Missing"), written.getValue("Trips").first())
             assertEquals(listOf("Item", "Status", "Detail"), written.getValue("=1+1").first())
-            assertEquals(listOf("Booking", "When", "Trip", "Status"), written.getValue("All bookings").first())
+            assertEquals(listOf("Booking", "When", "Trip"), written.getValue("Upcoming bookings").first())
             assertTrue(written.getValue("Trips").any { it.firstOrNull() == "=1+1" })
             assertTrue(written.values.flatten().flatten().none { it.startsWith("'") })
         }
@@ -87,7 +87,7 @@ class SheetExportTest {
             val written = writtenRows(requests.last())
             assertEquals(listOf("Trip", "Dates", "Done", "Missing"), written.getValue("Trips").first())
             assertEquals(listOf("Item", "Status", "Detail"), written.getValue("Tokyo").first())
-            assertEquals(listOf("Booking", "When", "Trip", "Status"), written.getValue("All bookings").first())
+            assertEquals(listOf("Booking", "When", "Trip"), written.getValue("Upcoming bookings").first())
             assertEquals("RAW", valueInput(requests.last()))
         }
     }
@@ -110,7 +110,7 @@ class SheetExportTest {
             assertTrue(requests.none { it.path!!.startsWith("/drive/v3/files") })
             val structure = requests[1]
             val (added, deleted) = tabs(structure)
-            assertEquals(listOf("Tokyo", "All bookings"), added)
+            assertEquals(listOf("Tokyo", "Upcoming bookings"), added)
             assertEquals(setOf(0, 4), deleted.toSet())
             assertTrue(7 !in deleted)
             assertAddsBeforeDeletes(structure)
@@ -121,7 +121,7 @@ class SheetExportTest {
             val written = writtenRows(requests[3])
             assertEquals(listOf("Trip", "Dates", "Done", "Missing"), written.getValue("Trips").first())
             assertEquals(listOf("Item", "Status", "Detail"), written.getValue("Tokyo").first())
-            assertEquals(listOf("Booking", "When", "Trip", "Status"), written.getValue("All bookings").first())
+            assertEquals(listOf("Booking", "When", "Trip"), written.getValue("Upcoming bookings").first())
         }
     }
 
@@ -129,7 +129,7 @@ class SheetExportTest {
     fun `an export onto the same tabs still clears and rewrites them`() = runBlocking {
         val ledger = ledger("Tokyo").let { it.copy(settings = it.settings.copy(exportSheetId = "keep")) }
         TestServer().use { server ->
-            server.enqueue(spreadsheet("keep", sheet(1, "All bookings"), sheet(2, "Tokyo"), sheet(3, "Trips")))
+            server.enqueue(spreadsheet("keep", sheet(1, "Upcoming bookings"), sheet(2, "Tokyo"), sheet(3, "Trips")))
             server.enqueue("{}")
             server.enqueue("""{"clearedRanges":[]}""")
             server.enqueue("""{"totalUpdatedCells":1}""")
@@ -139,7 +139,7 @@ class SheetExportTest {
             val requests = server.requests()
             assertEquals(3, requests.size)
             assertTrue(requests[1].path!!.contains("values:batchClear"))
-            assertEquals(listOf("'Trips'", "'Tokyo'", "'All bookings'"), clearRanges(requests[1]))
+            assertEquals(listOf("'Trips'", "'Tokyo'", "'Upcoming bookings'"), clearRanges(requests[1]))
             assertEquals("RAW", valueInput(requests[2]))
         }
     }
