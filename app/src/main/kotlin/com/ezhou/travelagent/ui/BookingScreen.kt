@@ -162,6 +162,10 @@ fun BookingFormSheet(trips: List<TripView>, tripId: String?, prefill: UnreadMail
             ) {
                 Value(mail.receivedAt.receivedLabel(), modifier = Modifier.weight(1f))
                 AppButton("Open email") { openLink(context, mail.link) }
+                AppButton("Not a booking") {
+                    act { Actions.dismissUnread(it, mail.messageKey) }
+                    onDismiss()
+                }
             }
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.sibling)) {
