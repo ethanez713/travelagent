@@ -22,7 +22,7 @@ object SheetPages {
     }
 
     private fun summaryRows(titled: List<Pair<TripView, String>>): List<List<String>> =
-        listOf(listOf("Trip", "Dates", "Done", "Missing")) + titled.map { (view, title) ->
+        listOf(listOf("Trip", "Dates", "Checklist done", "Missing")) + titled.map { (view, title) ->
             val name = if (view.suggested) "$title · suggested" else title
             val done = if (view.total == 0) "" else "${view.done} of ${view.total}"
             listOf(name, view.dateLine(withYear = true), done, view.missingText())
@@ -60,7 +60,7 @@ object SheetPages {
             ItemResult.State.NOT_NEEDED, ItemResult.State.HANDLED -> detail
             ItemResult.State.DONE -> when {
                 item == ChecklistItem.BEDS && evidence.isEmpty() -> "no nights away"
-                item == ChecklistItem.CONNECTIONS -> "each leg leaves from where the last one arrived"
+                item == ChecklistItem.CONNECTIONS -> "each leg starts in the city or region the last one ended in"
                 else -> evidence.joinToString("; ") { "${it.headline()} ${it.whenLine(withYear = true)}" }
             }
         }

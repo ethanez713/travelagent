@@ -55,7 +55,7 @@ class SheetExportTest {
             assertEquals(listOf("'Trips'", "'=1+1'", "'Upcoming bookings'"), clearRanges(requests[3]))
             val written = writtenRows(requests[4])
             assertEquals("RAW", valueInput(requests[4]))
-            assertEquals(listOf("Trip", "Dates", "Done", "Missing"), written.getValue("Trips").first())
+            assertEquals(listOf("Trip", "Dates", "Checklist done", "Missing"), written.getValue("Trips").first())
             assertEquals(listOf("Item", "Status", "Detail"), written.getValue("=1+1").first())
             assertEquals(listOf("Booking", "When", "Trip"), written.getValue("Upcoming bookings").first())
             assertTrue(written.getValue("Trips").any { it.firstOrNull() == "=1+1" })
@@ -85,7 +85,7 @@ class SheetExportTest {
             assertTrue(requests[1].path!!.startsWith("/drive/v3/files"))
             assertTrue(requests.drop(2).all { it.path!!.contains("/fresh") || it.path!!.contains("fresh") })
             val written = writtenRows(requests.last())
-            assertEquals(listOf("Trip", "Dates", "Done", "Missing"), written.getValue("Trips").first())
+            assertEquals(listOf("Trip", "Dates", "Checklist done", "Missing"), written.getValue("Trips").first())
             assertEquals(listOf("Item", "Status", "Detail"), written.getValue("Tokyo").first())
             assertEquals(listOf("Booking", "When", "Trip"), written.getValue("Upcoming bookings").first())
             assertEquals("RAW", valueInput(requests.last()))
@@ -119,7 +119,7 @@ class SheetExportTest {
                 clearRanges(requests[2]),
             )
             val written = writtenRows(requests[3])
-            assertEquals(listOf("Trip", "Dates", "Done", "Missing"), written.getValue("Trips").first())
+            assertEquals(listOf("Trip", "Dates", "Checklist done", "Missing"), written.getValue("Trips").first())
             assertEquals(listOf("Item", "Status", "Detail"), written.getValue("Tokyo").first())
             assertEquals(listOf("Booking", "When", "Trip"), written.getValue("Upcoming bookings").first())
         }

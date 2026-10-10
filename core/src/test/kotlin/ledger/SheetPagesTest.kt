@@ -76,7 +76,7 @@ class SheetPagesTest {
         val summary = pages.first { it.title == "Trips" }.rows
         val blob = pages.flatMap { page -> page.rows.flatten() }.joinToString("\n")
 
-        assertEquals(listOf("Trip", "Dates", "Done", "Missing"), summary.first())
+        assertEquals(listOf("Trip", "Dates", "Checklist done", "Missing"), summary.first())
         assertEquals(
             listOf(
                 "Portland",
@@ -101,7 +101,7 @@ class SheetPagesTest {
                 listOf("Getting there", "done", "WN 3581 ORD→PDX 21 Nov 2026 08:00"),
                 listOf("Getting back", "missing", "nothing booked back home"),
                 listOf("A bed every night", "done", "Marriott 21–29 Nov 2026"),
-                listOf("Connections", "done", "each leg leaves from where the last one arrived"),
+                listOf("Connections", "done", "each leg starts in the city or region the last one ended in"),
                 listOf("Getting around", "not needed", "walking"),
                 listOf("Book the ferry", "missing", ""),
                 listOf(""),
