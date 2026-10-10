@@ -55,6 +55,10 @@ fun HomeScreen(
     homeUnset: Boolean,
     scan: WorkInfo?,
     today: LocalDate,
+    mode: Int,
+    onMode: (Int) -> Unit,
+    pastOpen: Boolean,
+    onPastOpen: (Boolean) -> Unit,
     act: Act,
     onTrip: (String) -> Unit,
     onBooking: (String) -> Unit,
@@ -63,8 +67,6 @@ fun HomeScreen(
 ) {
     val context = LocalContext.current
     var sheet by remember { mutableStateOf<HomeSheet?>(null) }
-    var pastOpen by rememberSaveable { mutableStateOf(false) }
-    var mode by rememberSaveable { mutableStateOf(LIST) }
 
     Column(Modifier.fillMaxSize()) {
         TopBar("Trips") {
@@ -72,8 +74,8 @@ fun HomeScreen(
             IconAction(R.drawable.ic_plus, "New trip") { sheet = HomeSheet.NewTrip }
             IconAction(R.drawable.ic_settings, "Settings", onClick = onSettings)
         }
-        Segmented(listOf("List", "Calendar"), mode, Modifier.padding(horizontal = Space.gutter)) { mode = it }
-        if (mode == CALENDAR) CalendarView(dashboard.upcoming, dashboard.past, today, onTrip)
+        Segmented(listOf("List", "Calendar"), mode, Modifier.padding(horizontal = Space.gutter), onMode)
+        if (mode == HOME_CALENDAR) CalendarView(dashboard.upcoming, dashboard.past, today, onTrip)
         else LazyColumn(
             Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = Space.gutter, end = Space.gutter, bottom = 24.dp),
@@ -138,7 +140,7 @@ fun HomeScreen(
             }
 
             if (dashboard.past.isNotEmpty()) {
-                item { Eyebrow("Past", dashboard.past.size, expanded = pastOpen) { pastOpen = !pastOpen } }
+                item { Eyebrow("Past", dashboard.past.size, expanded = pastOpen) { onPastOpen(!pastOpen) } }
                 if (pastOpen) {
                     item {
                         PaperCard {
@@ -317,5 +319,5 @@ private fun startsSoon(view: TripView, today: LocalDate): Boolean {
 fun splitPlaces(text: String): List<String> = text.split(',').map { it.trim() }.filter { it.isNotEmpty() }
 
 private const val SOON_DAYS = 14L
-private const val LIST = 0
-private const val CALENDAR = 1
+const val HOME_LIST = 0
+private const val HOME_CALENDAR = 1

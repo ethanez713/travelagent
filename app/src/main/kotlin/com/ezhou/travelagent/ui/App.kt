@@ -8,8 +8,10 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -42,6 +44,9 @@ fun App(email: String, repository: LedgerRepository, onReconnect: () -> Unit) {
     val scan = scans.lastOrNull()
 
     val stack = remember { mutableStateListOf<Screen>(Screen.Home) }
+    // Held here because Home leaves composition while a trip is open.
+    var homeMode by remember { mutableStateOf(HOME_LIST) }
+    var pastOpen by remember { mutableStateOf(false) }
     val back: () -> Unit = { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
     val act: Act = { transform -> scope.launch { repository.update(transform) } }
     BackHandler(enabled = stack.size > 1, onBack = back)
@@ -53,6 +58,10 @@ fun App(email: String, repository: LedgerRepository, onReconnect: () -> Unit) {
                 homeUnset = ledger.settings.homePlaces.isEmpty(),
                 scan = scan,
                 today = today,
+                mode = homeMode,
+                onMode = { homeMode = it },
+                pastOpen = pastOpen,
+                onPastOpen = { pastOpen = it },
                 act = act,
                 onTrip = { stack += Screen.Trip(it) },
                 onBooking = { stack += Screen.Booking(it) },
