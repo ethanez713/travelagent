@@ -6,6 +6,8 @@ import kotlinx.serialization.json.Json
 import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Instant
+import kotlin.io.path.readText
+import kotlin.io.path.writeText
 
 /**
  * Per-account Gmail `historyId`, so the next scan reads only what arrived since the last one.
@@ -27,12 +29,12 @@ class SyncState(private val path: Path) {
     fun record(account: String, historyId: String, at: Instant = Instant.now()) {
         states[account] = AccountState(historyId, at.toString())
         Files.createDirectories(path.parent)
-        Files.writeString(path, json.encodeToString(states))
+        path.writeText(json.encodeToString(states))
     }
 
     private fun load(): MutableMap<String, AccountState> {
         if (!Files.exists(path)) return mutableMapOf()
-        return json.decodeFromString<Map<String, AccountState>>(Files.readString(path)).toMutableMap()
+        return json.decodeFromString<Map<String, AccountState>>(path.readText()).toMutableMap()
     }
 
     companion object {

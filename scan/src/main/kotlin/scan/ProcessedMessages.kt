@@ -31,7 +31,8 @@ class ProcessedMessages(private val path: Path) {
     fun record(key: String) {
         if (!seen.add(key)) return
         Files.createDirectories(path.parent)
-        Files.writeString(path, "$key\n", StandardOpenOption.CREATE, StandardOpenOption.APPEND)
+        // Not Files.writeString: Android below 15 does not have it, and the scan dies there.
+        Files.write(path, "$key\n".toByteArray(), StandardOpenOption.CREATE, StandardOpenOption.APPEND)
     }
 
     companion object {
