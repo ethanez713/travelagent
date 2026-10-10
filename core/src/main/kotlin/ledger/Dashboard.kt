@@ -57,7 +57,7 @@ data class Dashboard(
                     (effective.type.isTravel || effective.type == ReservationType.LODGING)
             }
             val proposed = inboxTravel.associateWith { Planner.propose(it, ledger.trips, ledger, cities) }
-            val unproposed = inboxTravel.filter { proposed[it] == null }
+            val unproposed = inboxTravel.filter { proposed[it] == null && !it.loose }
             val taken = ledger.trips.map { it.name }.toSet()
             val suggestions = Planner.suggest(unproposed, cities, taken)
                 .filterNot { suggestion -> suggestion.members.all { it.isOver(today) } }
@@ -84,11 +84,14 @@ data class Dashboard(
             val upcomingIds = upcoming.map { it.trip.id }.toSet()
             val changes = changes(ledger, today)
             val ignored = ledger.ignoredSenders
+            // A loose booking is never clustered, so hiding it once it is over would leave it nowhere.
             return Dashboard(
                 upcoming = upcoming.sortedWith(compareBy<TripView, LocalDate?>(nullsLast()) { it.start }.thenBy { it.trip.id }),
                 past = past.sortedWith(compareByDescending<TripView, LocalDate?>(nullsLast()) { it.end }.thenByDescending { it.start }),
                 inbox = files + changes,
-                toSort = changes + files.filter { it.proposed?.id !in upcomingIds && !it.reservation.isOver(today) },
+                toSort = changes + files.filter { file ->
+                    file.proposed?.id !in upcomingIds && (file.reservation.loose || !file.reservation.isOver(today))
+                },
                 unread = ledger.unread
                     .filter { it.state == UnreadMail.State.NEW }
                     .filter { mail ->
@@ -149,7 +152,7 @@ data class Dashboard(
             }
         }
 
-        /** A change between two bookings that are both over asks nothing of you: the past is read-only. */
+        /** A change between two bookings that are both over asks nothing of you. */
         private fun changes(ledger: Ledger, today: LocalDate): List<InboxItem.Change> {
             val pool = ledger.reservations.filter {
                 it.supersededBy == null && (it.filing == Filing.FILED || it.filing == Filing.INBOX)

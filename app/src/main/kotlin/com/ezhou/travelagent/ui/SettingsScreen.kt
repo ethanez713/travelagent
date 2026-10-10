@@ -35,6 +35,8 @@ fun SettingsScreen(
     scan: WorkInfo?,
     act: Act,
     onReconnect: () -> Unit,
+    hiddenCount: Int,
+    onHidden: () -> Unit,
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -145,6 +147,18 @@ fun SettingsScreen(
                         )
                     }
                 }
+            }
+
+            Eyebrow("Hidden")
+            PaperCard {
+                ListRow(
+                    title = "Not mine, senders and mail",
+                    trailing = {
+                        Value(hiddenCount.toString())
+                        Chevron()
+                    },
+                    onClick = onHidden,
+                )
             }
         }
     }

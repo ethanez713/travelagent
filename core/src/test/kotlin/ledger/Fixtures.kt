@@ -40,6 +40,23 @@ fun lodging(
     end = WallTime.date(LocalDate.parse(checkOut)),
 )
 
+fun car(
+    confirmation: String? = "CAR1",
+    pickup: String = "2026-11-21T10:00",
+    dropoff: String = "2026-11-24T10:00",
+    place: String = "Seattle (SEA)",
+) = ParsedReservation(
+    type = ReservationType.CAR,
+    bookingStatus = BookingStatus.CONFIRMED,
+    title = "Avis",
+    provider = "Avis",
+    confirmation = confirmation,
+    start = WallTime.dateTime(LocalDateTime.parse(pickup)),
+    end = WallTime.dateTime(LocalDateTime.parse(dropoff)),
+    fromName = place,
+    toName = place,
+)
+
 fun origin(messageId: String, receivedAt: String) = MessageOrigin(
     accountEmail = "someone@example.com",
     messageId = messageId,

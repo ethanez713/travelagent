@@ -34,28 +34,30 @@ import ledger.usWhen
 private sealed interface TripSheet {
     data class Item(val item: String) : TripSheet
     data object Menu : TripSheet
+    data object SuggestionMenu : TripSheet
+    data object KeepNamed : TripSheet
     data object Edit : TripSheet
     data object AddItem : TripSheet
     data class AddBooking(val startAs: ReservationType) : TripSheet
 }
 
-/** [readOnly] for a past trip: the same content, with no control that changes anything. */
 @Composable
 fun TripScreen(
     view: TripView,
-    readOnly: Boolean,
     act: Act,
     onBack: () -> Unit,
     onBooking: (String) -> Unit,
 ) {
     val tripId = view.trip.id
-    val stored = !view.suggested && !readOnly
+    val stored = !view.suggested
     var sheet by remember { mutableStateOf<TripSheet?>(null) }
     var alsoOpen by rememberSaveable { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize()) {
         TopBar(view.trip.displayName, onBack) {
-            if (stored) IconAction(R.drawable.ic_ellipsis, "Trip actions") { sheet = TripSheet.Menu }
+            IconAction(R.drawable.ic_ellipsis, "Trip actions") {
+                sheet = if (view.suggested) TripSheet.SuggestionMenu else TripSheet.Menu
+            }
         }
         LazyColumn(
             Modifier.fillMaxSize(),
@@ -73,7 +75,7 @@ fun TripScreen(
                     if (facts.isNotEmpty()) Value(facts.joinToString(" · "))
                 }
             }
-            if (view.suggested && !readOnly) {
+            if (view.suggested) {
                 item {
                     AppButton("Keep this trip", Modifier.fillMaxWidth(), ButtonKind.PRIMARY) {
                         act { Actions.acceptSuggestion(it, view.suggestion()) }
@@ -95,7 +97,7 @@ fun TripScreen(
                             trailing = if (item.isOpen && item.item != null) {
                                 { Value(item.brief, modifier = Modifier.widthIn(max = 190.dp)) }
                             } else null,
-                            onClick = if (readOnly) null else ({ sheet = TripSheet.Item(item.id) }),
+                            onClick = { sheet = TripSheet.Item(item.id) },
                         )
                     }
                     if (stored) {
@@ -192,6 +194,19 @@ fun TripScreen(
                 act { Actions.deleteTrip(it, tripId) }
             },
         ) { sheet = null }
+        TripSheet.SuggestionMenu -> SuggestionMenuSheet(
+            onRename = { sheet = TripSheet.KeepNamed },
+            onNotATrip = {
+                val ids = view.members.map { it.reservationId }
+                sheet = null
+                onBack()
+                act { Actions.dismissSuggestion(it, ids) }
+            },
+        ) { sheet = null }
+        TripSheet.KeepNamed -> KeepNamedSheet(
+            suggestedName = view.trip.name,
+            onSave = { chosen -> act { Actions.acceptSuggestion(it, view.suggestion(), chosen) } },
+        ) { sheet = null }
     }
 }
 
@@ -210,6 +225,26 @@ private fun TripMenuSheet(onEdit: () -> Unit, onAddBooking: () -> Unit, onDelete
             AppButton("Delete this trip", Modifier.fillMaxWidth(), ButtonKind.DANGER, onClick = onDelete)
         } else {
             ListRow("Delete trip", titleColor = Ink.colors.textDanger, onClick = { confirming = true })
+        }
+    }
+}
+
+@Composable
+private fun SuggestionMenuSheet(onRename: () -> Unit, onNotATrip: () -> Unit, onDismiss: () -> Unit) {
+    Sheet(null, onDismiss) {
+        ListRow("Keep with another name…", trailing = { Chevron() }, onClick = onRename)
+        ListRow("Not a trip", onClick = onNotATrip)
+    }
+}
+
+@Composable
+private fun KeepNamedSheet(suggestedName: String, onSave: (String) -> Unit, onDismiss: () -> Unit) {
+    var name by remember { mutableStateOf(suggestedName) }
+    Sheet("Keep with another name", onDismiss) {
+        Field("Name", name, { name = it })
+        AppButton("Save", Modifier.fillMaxWidth(), ButtonKind.PRIMARY, enabled = name.isNotBlank()) {
+            onSave(name.trim())
+            onDismiss()
         }
     }
 }

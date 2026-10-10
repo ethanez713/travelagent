@@ -19,14 +19,16 @@ object Actions {
         trips = ledger.trips.filter { it.id != tripId },
         reservations = ledger.reservations.map { r ->
             if (r.tripId != tripId) r
-            else if (r.filing == Filing.FILED) r.copy(tripId = null, filing = Filing.INBOX)
-            else r.copy(tripId = null)
+            else if (r.filing == Filing.FILED) {
+                // Otherwise the same bookings come straight back as a suggested trip.
+                r.copy(tripId = null, filing = Filing.INBOX, loose = true)
+            } else r.copy(tripId = null)
         },
     )
 
     fun file(ledger: Ledger, resId: String, tripId: String): Ledger =
         ledger.copy(reservations = ledger.reservations.map { r ->
-            if (r.reservationId == resId) r.copy(tripId = tripId, filing = Filing.FILED) else r
+            if (r.reservationId == resId) r.copy(tripId = tripId, filing = Filing.FILED, loose = false) else r
         })
 
     /** Back to be sorted: the booking stays yours, and its trip stops counting it. */
@@ -44,25 +46,38 @@ object Actions {
         return ledger.copy(
             trips = ledger.trips + created,
             reservations = ledger.reservations.map { r ->
-                if (r.reservationId in ids) r.copy(tripId = created.id, filing = Filing.FILED) else r
+                if (r.reservationId in ids) r.copy(tripId = created.id, filing = Filing.FILED, loose = false) else r
             },
         )
     }
 
-    fun acceptSuggestion(ledger: Ledger, suggestion: TripClusterer.Suggestion): Ledger {
-        val trip = suggestion.trip.copy(suggested = false)
+    fun acceptSuggestion(ledger: Ledger, suggestion: TripClusterer.Suggestion, name: String? = null): Ledger {
+        val kept = name?.trim()?.takeIf { it.isNotEmpty() } ?: suggestion.trip.name
+        val trip = suggestion.trip.copy(name = kept, suggested = false)
         val ids = suggestion.members.map { it.reservationId }.toSet()
         return ledger.copy(
             trips = ledger.trips + trip,
             reservations = ledger.reservations.map { r ->
-                if (r.reservationId in ids) r.copy(tripId = trip.id, filing = Filing.FILED) else r
+                if (r.reservationId in ids) r.copy(tripId = trip.id, filing = Filing.FILED, loose = false) else r
             },
         )
     }
 
+    fun dismissSuggestion(ledger: Ledger, reservationIds: List<String>): Ledger {
+        val ids = reservationIds.toSet()
+        return ledger.copy(reservations = ledger.reservations.map { r ->
+            if (r.reservationId in ids) r.copy(loose = true) else r
+        })
+    }
+
     fun notMine(ledger: Ledger, resId: String): Ledger =
         ledger.copy(reservations = ledger.reservations.map { r ->
-            if (r.reservationId == resId) r.copy(filing = Filing.NOT_MINE, tripId = null) else r
+            if (r.reservationId == resId) r.copy(filing = Filing.NOT_MINE, tripId = null, loose = false) else r
+        })
+
+    fun restoreNotMine(ledger: Ledger, resId: String): Ledger =
+        ledger.copy(reservations = ledger.reservations.map { r ->
+            if (r.reservationId == resId && r.filing == Filing.NOT_MINE) r.copy(filing = Filing.INBOX, tripId = null) else r
         })
 
     fun replace(ledger: Ledger, olderId: String, newerId: String): Ledger {
@@ -141,8 +156,20 @@ object Actions {
             if (it.messageKey == messageKey) it.copy(state = UnreadMail.State.DISMISSED) else it
         })
 
+    fun restoreDismissed(ledger: Ledger, messageKey: String): Ledger =
+        ledger.copy(unread = ledger.unread.map { mail ->
+            if (mail.messageKey == messageKey && mail.state == UnreadMail.State.DISMISSED) {
+                mail.copy(state = UnreadMail.State.NEW)
+            } else mail
+        })
+
     fun ignoreSender(ledger: Ledger, senderDomain: String): Ledger =
         ledger.copy(ignoredSenders = ledger.ignoredSenders + senderDomain.trim().lowercase(Locale.ROOT))
+
+    fun unignoreSender(ledger: Ledger, senderDomain: String): Ledger {
+        val domain = senderDomain.trim().lowercase(Locale.ROOT)
+        return ledger.copy(ignoredSenders = ledger.ignoredSenders.filterNot { it.equals(domain, ignoreCase = true) }.toSet())
+    }
 
     fun setHome(ledger: Ledger, homePlaces: List<String>): Ledger =
         ledger.copy(settings = ledger.settings.copy(homePlaces = homePlaces))

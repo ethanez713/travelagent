@@ -56,7 +56,6 @@ fun BookingScreen(
     /** The booking that took this one's place, when it was replaced. */
     replacement: Reservation?,
     trips: List<TripView>,
-    readOnly: Boolean,
     act: Act,
     onBack: () -> Unit,
 ) {
@@ -66,7 +65,7 @@ fun BookingScreen(
     val shown = reservation.effective()
     val trip = trips.firstOrNull { it.trip.id == reservation.tripId && reservation.filing == Filing.FILED }
     // Dining and events sit on whichever trip's dates hold them; there is no filing to change.
-    val sortable = !readOnly && (reservation.filing == Filing.FILED || reservation.filing == Filing.INBOX)
+    val sortable = reservation.filing == Filing.FILED || reservation.filing == Filing.INBOX
 
     Column(Modifier.fillMaxSize()) {
         TopBar(reservation.headline(), onBack)
@@ -93,7 +92,7 @@ fun BookingScreen(
                                 if (field in reservation.edits) Tag("edited")
                                 Value(shown.valueOf(field).ifBlank { "—" }, Ink.colors.heading, Modifier.widthIn(max = 210.dp))
                             },
-                            onClick = if (readOnly) null else ({ editing = field }),
+                            onClick = { editing = field },
                         )
                     }
                 }

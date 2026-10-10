@@ -6,6 +6,7 @@ import java.time.LocalDateTime
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class AbsorbTest {
@@ -154,5 +155,54 @@ class AbsorbTest {
         assertEquals(LocalDate.parse("2026-11-14"), span.end)
         assertFalse(filed.suggested)
         assertTrue(ledger.reservations.all { it.filing == Filing.FILED && it.tripId == filed.id })
+    }
+
+    @Test
+    fun `a loose past booking joins a proposed trip and is not clustered into a new one`() {
+        val today = LocalDate.parse("2026-12-01")
+        val cities = Cities(PlaceDirectory.airports, emptyList())
+        val planned = trip(name = "Tokyo", start = "2026-11-01", end = "2026-11-20")
+        val matching = reservation(flight(departure = "2026-11-03T11:20"), "m1", "2026-10-01T00:00:00Z").copy(loose = true)
+        val alone = reservation(
+            flight(number = "9", departure = "2026-08-02T11:20", confirmation = "SOLO",
+                from = "Denver (DEN)", to = "Dallas (DFW)"),
+            "m2",
+            "2026-07-01T00:00:00Z",
+        ).copy(loose = true)
+
+        val result = Absorb.fileThePast(
+            Ledger(trips = listOf(planned), reservations = listOf(matching, alone)),
+            today,
+            cities,
+        )
+
+        val filed = result.reservations.single { it.reservationId == matching.reservationId }
+        assertEquals(Filing.FILED, filed.filing)
+        assertEquals(planned.id, filed.tripId)
+        val left = result.reservations.single { it.reservationId == alone.reservationId }
+        assertEquals(Filing.INBOX, left.filing)
+        assertNull(left.tripId)
+        assertEquals(listOf(planned), result.trips)
+
+        val clustered = Absorb.fileThePast(Ledger(reservations = listOf(alone.copy(loose = false))), today, cities)
+        assertEquals(Filing.FILED, clustered.reservations.single().filing)
+        assertEquals(1, clustered.trips.size)
+    }
+
+    @Test
+    fun `a past car rental on its own is not filed into a trip`() {
+        val rental = reservation(
+            car(pickup = "2026-08-02T10:00", dropoff = "2026-08-05T10:00"),
+            "m1",
+            "2026-07-01T00:00:00Z",
+        )
+        val result = Absorb.fileThePast(
+            Ledger(reservations = listOf(rental)),
+            LocalDate.parse("2026-12-01"),
+            Cities(PlaceDirectory.airports, emptyList()),
+        )
+
+        assertTrue(result.trips.isEmpty())
+        assertEquals(Filing.INBOX, result.reservations.single().filing)
     }
 }

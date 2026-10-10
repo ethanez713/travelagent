@@ -99,6 +99,23 @@ class LedgerCodecTest {
     }
 
     @Test
+    fun `a reservation saved before loose still loads`() {
+        val row = reservation(flight())
+        val encoded = LedgerCodec.encode(Ledger(reservations = listOf(row)))
+        assertTrue(encoded.contains("\"loose\""))
+        val legacy = encoded.replace(Regex(""",\s*"loose"\s*:\s*(true|false)"""), "")
+        assertFalse(legacy.contains("loose"))
+
+        val decoded = LedgerCodec.decode(legacy)
+        assertFalse(decoded.reservations.single().loose)
+        assertEquals(row, decoded.reservations.single())
+        assertTrue(
+            LedgerCodec.decode(LedgerCodec.encode(Ledger(reservations = listOf(row.copy(loose = true)))))
+                .reservations.single().loose,
+        )
+    }
+
+    @Test
     fun `effective applies a start edit and ignores a garbage one`() {
         val row = reservation(flight())
         val moved = row.copy(edits = mapOf(EditableField.START to "2026-12-01T09:30"))

@@ -33,12 +33,12 @@ object Absorb {
         if (past.isEmpty()) return ledger
 
         val proposed = past.associate { it.reservationId to Planner.propose(it, ledger.trips, ledger, cities) }
-        val loose = past.filter { proposed[it.reservationId] == null }
+        val unproposed = past.filter { proposed[it.reservationId] == null && !it.loose }
         val created = mutableListOf<Trip>()
         val clustered = mutableMapOf<String, String>()
-        if (loose.isNotEmpty()) {
+        if (unproposed.isNotEmpty()) {
             val taken = ledger.trips.map { it.name }.toSet()
-            for (suggestion in TripClusterer.suggest(loose, cities.places, takenNames = taken, cities = cities)) {
+            for (suggestion in TripClusterer.suggest(unproposed, cities.places, takenNames = taken, cities = cities)) {
                 // Planned dates are yours to set. A trip filed from its bookings takes its span
                 // from them, so one still missing its return can catch it from the inbox.
                 val trip = suggestion.trip.copy(suggested = false, plannedStart = null, plannedEnd = null)

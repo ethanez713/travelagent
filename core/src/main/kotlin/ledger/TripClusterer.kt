@@ -19,7 +19,7 @@ import java.time.temporal.ChronoUnit
  * went to, not the airport it came back through.
  *
  * A cluster needs a travel or lodging reservation. Dining, events and activities alone are a
- * night out, not a trip.
+ * night out, not a trip. A cluster of only car rentals is not one either.
  */
 object TripClusterer {
 
@@ -44,8 +44,10 @@ object TripClusterer {
             clusterFromHome(candidates, cities, gapDays, maxTripDays)
         else
             chain(candidates, gapDays).let { joinRoundTrips(it, maxTripDays) }
-        val viable = clusters
-            .filter { cluster -> cluster.any { it.type.isTravel || it.type == ReservationType.LODGING } }
+        val viable = clusters.filter { cluster ->
+            cluster.any { it.type.isTravel || it.type == ReservationType.LODGING } &&
+                cluster.any { it.type != ReservationType.CAR }
+        }
 
         val used = takenNames.toMutableSet()
         return viable.map { members ->

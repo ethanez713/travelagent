@@ -4,6 +4,7 @@ import java.time.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class DashboardTest {
@@ -269,5 +270,72 @@ class DashboardTest {
         val dashboard = Dashboard.of(Ledger(trips = listOf(planned)), LocalDate.parse("2026-10-02"), PlaceDirectory.airports)
         val beds = dashboard.upcoming.single().checklist.items.single { it.item == ChecklistItem.BEDS }
         assertEquals(listOf("2026-11-10", "2026-11-11", "2026-11-12").map(LocalDate::parse), beds.nights)
+    }
+
+    @Test
+    fun `a loose booking is not suggested, and one already over still waits to be sorted`() {
+        val today = LocalDate.parse("2026-10-02")
+        val future = reservation(
+            flight(number = "1", departure = "2026-11-21T08:00", confirmation = "FUT",
+                from = "Chicago O'Hare (ORD)", to = "Portland (PDX)"),
+            "future",
+        ).copy(loose = true)
+        val over = reservation(
+            flight(number = "2", departure = "2026-09-01T08:00", confirmation = "OLD",
+                from = "Chicago O'Hare (ORD)", to = "Portland (PDX)"),
+            "over",
+        ).copy(loose = true)
+        val dashboard = Dashboard.of(
+            Ledger(settings = Settings(homePlaces = listOf("Chicago")), reservations = listOf(future, over)),
+            today,
+            PlaceDirectory.airports,
+        )
+
+        assertTrue((dashboard.upcoming + dashboard.past).none { it.suggested })
+        val sorted = dashboard.toSort.filterIsInstance<InboxItem.File>()
+        assertEquals(setOf(future.reservationId, over.reservationId), sorted.map { it.reservation.reservationId }.toSet())
+        assertTrue(sorted.all { it.proposed == null })
+    }
+
+    @Test
+    fun `a loose booking is still proposed to an existing trip`() {
+        val today = LocalDate.parse("2026-10-02")
+        val planned = trip(name = "Portland", start = "2026-11-10", end = "2026-11-20")
+        val row = reservation(
+            flight(number = "200", departure = "2026-11-10T08:00", confirmation = "UP1",
+                from = "Chicago O'Hare (ORD)", to = "Portland (PDX)"),
+            "up",
+        ).copy(loose = true)
+        val dashboard = Dashboard.of(
+            Ledger(
+                settings = Settings(homePlaces = listOf("Chicago")),
+                trips = listOf(planned),
+                reservations = listOf(row),
+            ),
+            today,
+            PlaceDirectory.airports,
+        )
+
+        assertTrue((dashboard.upcoming + dashboard.past).none { it.suggested })
+        val file = dashboard.inbox.filterIsInstance<InboxItem.File>().single()
+        assertEquals(planned.id, file.proposed?.id)
+        assertFalse(file.proposedIsSuggested)
+        assertEquals(listOf(row.reservationId), dashboard.upcoming.single().pending.map { it.reservationId })
+    }
+
+    @Test
+    fun `a car rental on its own is left to sort with no proposed trip`() {
+        val today = LocalDate.parse("2026-10-02")
+        val rental = reservation(car(), "car")
+        val dashboard = Dashboard.of(
+            Ledger(settings = Settings(homePlaces = listOf("Chicago")), reservations = listOf(rental)),
+            today,
+            PlaceDirectory.airports,
+        )
+
+        assertTrue((dashboard.upcoming + dashboard.past).none { it.suggested })
+        val file = dashboard.toSort.filterIsInstance<InboxItem.File>().single()
+        assertEquals(rental.reservationId, file.reservation.reservationId)
+        assertNull(file.proposed)
     }
 }

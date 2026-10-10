@@ -4,6 +4,7 @@ import java.time.Instant
 import java.time.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -99,5 +100,113 @@ class ActionsTest {
         assertEquals(mail.link, row.origin?.link)
         assertEquals((NaturalKey.of(row.parsed) + message).distinct(), row.naturalKeys)
         assertTrue(message in row.naturalKeys)
+    }
+
+    @Test
+    fun `a booking marked not mine comes back to the inbox on no trip`() {
+        val hidden = reservation(flight(), "m1").copy(tripId = "trip_old", filing = Filing.NOT_MINE)
+        val other = reservation(flight(number = "2", confirmation = "OTHER"), "m2").copy(filing = Filing.NOT_MINE)
+        val result = Actions.restoreNotMine(Ledger(reservations = listOf(hidden, other)), hidden.reservationId)
+
+        val back = result.reservations.single { it.reservationId == hidden.reservationId }
+        assertEquals(Filing.INBOX, back.filing)
+        assertNull(back.tripId)
+        assertEquals(Filing.NOT_MINE, result.reservations.single { it.reservationId == other.reservationId }.filing)
+    }
+
+    @Test
+    fun `an ignored sender can be listened to again`() {
+        val ignored = Actions.ignoreSender(Ledger(), "Spam.Example")
+        assertEquals(setOf("spam.example"), ignored.ignoredSenders)
+
+        assertTrue(Actions.unignoreSender(ignored, "SPAM.example").ignoredSenders.isEmpty())
+    }
+
+    @Test
+    fun `dismissed mail is new again and mail already entered stays entered`() {
+        val dismissed = UnreadMail(
+            messageKey = "someone@example.com|m9",
+            subject = "Your booking",
+            senderDomain = "united.com",
+            receivedAt = Instant.parse("2026-09-01T00:00:00Z"),
+            link = "https://mail.google.com/mail/?authuser=someone@example.com#all/m9",
+            state = UnreadMail.State.DISMISSED,
+        )
+        val entered = dismissed.copy(messageKey = "someone@example.com|m8", state = UnreadMail.State.ENTERED)
+        val result = Actions.restoreDismissed(Ledger(unread = listOf(dismissed, entered)), dismissed.messageKey)
+
+        assertEquals(UnreadMail.State.NEW, result.unread.single { it.messageKey == dismissed.messageKey }.state)
+        assertEquals(UnreadMail.State.ENTERED, result.unread.single { it.messageKey == entered.messageKey }.state)
+    }
+
+    @Test
+    fun `deleting a trip leaves its bookings to sort and does not suggest the trip again`() {
+        val today = LocalDate.parse("2026-10-02")
+        val planned = trip(name = "Portland", start = "2026-11-21", end = "2026-11-23")
+        val row = reservation(
+            flight(number = "1", departure = "2026-11-21T08:00", confirmation = "OUT",
+                from = "Chicago O'Hare (ORD)", to = "Portland (PDX)"),
+            "out",
+        ).copy(tripId = planned.id, filing = Filing.FILED)
+        val deleted = Actions.deleteTrip(
+            Ledger(
+                settings = Settings(homePlaces = listOf("Chicago")),
+                trips = listOf(planned),
+                reservations = listOf(row),
+            ),
+            planned.id,
+        )
+
+        assertTrue(deleted.trips.isEmpty())
+        val booking = deleted.reservations.single()
+        assertTrue(booking.loose)
+        assertEquals(Filing.INBOX, booking.filing)
+        assertNull(booking.tripId)
+        val dashboard = Dashboard.of(deleted, today, PlaceDirectory.airports)
+        assertTrue((dashboard.upcoming + dashboard.past).none { it.suggested })
+        val file = dashboard.toSort.filterIsInstance<InboxItem.File>().single()
+        assertEquals(row.reservationId, file.reservation.reservationId)
+        assertNull(file.proposed)
+    }
+
+    @Test
+    fun `dismissing a suggestion leaves its bookings loose in the inbox`() {
+        val row = reservation(flight(), "m1")
+        val result = Actions.dismissSuggestion(Ledger(reservations = listOf(row)), listOf(row.reservationId))
+
+        assertTrue(result.reservations.single().loose)
+        assertEquals(Filing.INBOX, result.reservations.single().filing)
+        assertNull(result.reservations.single().tripId)
+    }
+
+    @Test
+    fun `filing a booking or marking it not mine clears loose`() {
+        val row = reservation(flight(), "m1").copy(loose = true)
+        val planned = trip()
+        val ledger = Ledger(trips = listOf(planned), reservations = listOf(row))
+
+        assertFalse(Actions.file(ledger, row.reservationId, planned.id).reservations.single().loose)
+        assertFalse(Actions.fileAsNewTrip(ledger, listOf(row.reservationId), "Trieste").reservations.single().loose)
+        val hidden = Actions.notMine(ledger, row.reservationId).reservations.single()
+        assertFalse(hidden.loose)
+        assertEquals(Filing.NOT_MINE, hidden.filing)
+    }
+
+    @Test
+    fun `keeping a suggestion under another name stores that name and clears loose`() {
+        val row = reservation(flight(), "m1").copy(loose = true)
+        val suggestion = TripClusterer.Suggestion(
+            trip(name = "2026-11 Portland", start = "2026-11-21", end = "2026-11-23").copy(suggested = true),
+            listOf(row),
+        )
+        val ledger = Ledger(reservations = listOf(row))
+
+        val kept = Actions.acceptSuggestion(ledger, suggestion, "Thanksgiving")
+        assertEquals("Thanksgiving", kept.trips.single().name)
+        assertFalse(kept.trips.single().suggested)
+        assertEquals(Filing.FILED, kept.reservations.single().filing)
+        assertEquals(kept.trips.single().id, kept.reservations.single().tripId)
+        assertFalse(kept.reservations.single().loose)
+        assertEquals("2026-11 Portland", Actions.acceptSuggestion(ledger, suggestion).trips.single().name)
     }
 }

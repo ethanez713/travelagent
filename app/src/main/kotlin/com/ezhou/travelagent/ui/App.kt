@@ -21,7 +21,10 @@ import com.ezhou.travelagent.ScanWorker
 import java.time.LocalDate
 import kotlinx.coroutines.launch
 import ledger.Dashboard
+import ledger.Filing
+import ledger.Ledger
 import ledger.PlaceDirectory
+import ledger.UnreadMail
 
 private sealed interface Screen {
     data object Home : Screen
@@ -29,6 +32,7 @@ private sealed interface Screen {
     data class Booking(val id: String) : Screen
     data object Unread : Screen
     data object Settings : Screen
+    data object Hidden : Screen
 }
 
 @Composable
@@ -73,7 +77,6 @@ fun App(email: String, repository: LedgerRepository, onReconnect: () -> Unit) {
                 if (view == null) back()
                 else TripScreen(
                     view = view,
-                    readOnly = view in dashboard.past,
                     act = act,
                     onBack = back,
                     onBooking = { stack += Screen.Booking(it) },
@@ -86,7 +89,6 @@ fun App(email: String, repository: LedgerRepository, onReconnect: () -> Unit) {
                     reservation = reservation,
                     replacement = ledger.reservations.firstOrNull { it.reservationId == reservation.supersededBy },
                     trips = (dashboard.upcoming + dashboard.past).filter { !it.suggested },
-                    readOnly = dashboard.past.any { view -> view.members.any { it.reservationId == screen.id } },
                     act = act,
                     onBack = back,
                 )
@@ -103,8 +105,16 @@ fun App(email: String, repository: LedgerRepository, onReconnect: () -> Unit) {
                 scan = scan,
                 act = act,
                 onReconnect = onReconnect,
+                hiddenCount = hiddenCount(ledger),
+                onHidden = { stack += Screen.Hidden },
                 onBack = back,
             )
+            Screen.Hidden -> HiddenScreen(ledger = ledger, act = act, onBack = back)
         }
     }
 }
+
+private fun hiddenCount(ledger: Ledger): Int =
+    ledger.reservations.count { it.filing == Filing.NOT_MINE } +
+        ledger.ignoredSenders.size +
+        ledger.unread.count { it.state == UnreadMail.State.DISMISSED }

@@ -43,6 +43,21 @@ class TripClustererTest {
     }
 
     @Test
+    fun `car rentals on their own are not a trip`() {
+        val first = car(confirmation = "A", pickup = "2026-11-03T10:00", dropoff = "2026-11-06T10:00")
+        val second = car(confirmation = "B", pickup = "2026-11-04T10:00", dropoff = "2026-11-07T10:00", place = "Portland (PDX)")
+        assertTrue(suggest(first, second).isEmpty())
+    }
+
+    @Test
+    fun `a rental travelling with a flight joins that trip`() {
+        val rental = car(confirmation = "A", pickup = "2026-11-03T10:00", dropoff = "2026-11-06T10:00")
+        val trips = suggest(outbound, rental)
+        assertEquals(1, trips.size)
+        assertEquals(2, trips.single().members.size)
+    }
+
+    @Test
     fun `dining and events alone are not a trip`() {
         val dinner = ParsedReservation(ReservationType.DINING, BookingStatus.CONFIRMED, "Dinner",
             start = WallTime.dateTime(java.time.LocalDateTime.parse("2026-11-05T19:00")))

@@ -112,6 +112,8 @@ data class Reservation(
     val filing: Filing = Filing.INBOX,
     val edits: Map<EditableField, String> = emptyMap(),
     val supersededBy: String? = null,
+    /** You said this belongs to no trip the app would suggest; it waits in To sort. */
+    val loose: Boolean = false,
 ) {
     val type get() = parsed.type
     val bookingStatus get() = parsed.bookingStatus
