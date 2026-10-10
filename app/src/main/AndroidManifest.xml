@@ -13,9 +13,12 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.TripLedger">
 
+        <!-- Compose redraws for every change listed, so the activity is not recreated: a rotation
+             mid-form would otherwise drop the screen you were on and everything typed. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|uiMode|density|fontScale|layoutDirection|locale|navigation"
             android:label="Trip Ledger">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
