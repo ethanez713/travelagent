@@ -201,9 +201,16 @@ private fun FieldSheet(reservation: Reservation, field: EditableField, act: Act,
 /** A booking entered by hand: on [tripId] when set, and settling [prefill] when it came from unread mail. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun BookingFormSheet(trips: List<TripView>, tripId: String?, prefill: UnreadMail?, act: Act, onDismiss: () -> Unit) {
+fun BookingFormSheet(
+    trips: List<TripView>,
+    tripId: String?,
+    prefill: UnreadMail?,
+    act: Act,
+    startAs: ReservationType = ReservationType.FLIGHT,
+    onDismiss: () -> Unit,
+) {
     val context = LocalContext.current
-    var type by remember { mutableStateOf(ReservationType.FLIGHT) }
+    var type by remember { mutableStateOf(startAs) }
     var title by remember { mutableStateOf(prefill?.subject.orEmpty()) }
     var start by remember { mutableStateOf("") }
     var end by remember { mutableStateOf("") }
@@ -216,6 +223,7 @@ fun BookingFormSheet(trips: List<TripView>, tripId: String?, prefill: UnreadMail
     val endOk = end.isBlank() || finishes != null
     val ordered = begins == null || finishes == null || finishes.value >= begins.value
     val stay = type == ReservationType.LODGING
+    val car = type == ReservationType.CAR
 
     Sheet("Add booking", onDismiss) {
         prefill?.let { mail ->
@@ -240,21 +248,21 @@ fun BookingFormSheet(trips: List<TripView>, tripId: String?, prefill: UnreadMail
                 ) { type = option }
             }
         }
-        Field("Title", title, { title = it }, placeholder = if (stay) "Hotel Portland" else "WN 8169")
+        Field("Title", title, { title = it }, placeholder = if (stay) "Hotel Portland" else if (car) "Avis" else "WN 8169")
         Row(horizontalArrangement = Arrangement.spacedBy(Space.sibling)) {
-            Field(if (stay) "Check-in" else "Departs", start, { start = it }, Modifier.weight(1f), mono = true,
+            Field(if (stay) "Check-in" else if (car) "Pick-up" else "Departs", start, { start = it }, Modifier.weight(1f), mono = true,
                 placeholder = if (stay) DATE_HINT else TIME_HINT,
                 error = if (start.isBlank() || startOk) null else if (stay) DATE_ERROR else TIME_ERROR,
                 reading = begins?.spoken())
-            Field(if (stay) "Check-out" else "Arrives", end, { end = it }, Modifier.weight(1f), mono = true,
+            Field(if (stay) "Check-out" else if (car) "Drop-off" else "Arrives", end, { end = it }, Modifier.weight(1f), mono = true,
                 placeholder = if (stay) DATE_HINT else TIME_HINT,
                 error = if (!endOk) (if (stay) DATE_ERROR else TIME_ERROR) else if (!ordered) "Ends before it starts" else null,
                 reading = finishes?.spoken())
         }
         if (!stay) {
             Row(horizontalArrangement = Arrangement.spacedBy(Space.sibling)) {
-                Field("From", from, { from = it }, Modifier.weight(1f), placeholder = "ORD")
-                Field("To", to, { to = it }, Modifier.weight(1f), placeholder = "PDX")
+                Field(if (car) "Pick-up at" else "From", from, { from = it }, Modifier.weight(1f), placeholder = "ORD")
+                Field(if (car) "Drop-off at" else "To", to, { to = it }, Modifier.weight(1f), placeholder = if (car) "ORD" else "PDX")
             }
         }
         if (tripId == null && trips.isNotEmpty()) {
@@ -263,7 +271,7 @@ fun BookingFormSheet(trips: List<TripView>, tripId: String?, prefill: UnreadMail
                 AppButton("Sort later", kind = if (trip == null) ButtonKind.PRIMARY else ButtonKind.SECONDARY) { trip = null }
                 trips.forEach { view ->
                     AppButton(
-                        view.trip.displayName,
+                        "${view.trip.displayName} · ${view.dateLine()}",
                         kind = if (trip == view.trip.id) ButtonKind.PRIMARY else ButtonKind.SECONDARY,
                     ) { trip = view.trip.id }
                 }

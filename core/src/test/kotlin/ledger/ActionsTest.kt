@@ -31,6 +31,16 @@ class ActionsTest {
     }
 
     @Test
+    fun `removing one of your own items leaves the others`() {
+        val added = listOf("Renew passport", "Book the ferry")
+            .fold(Ledger(trips = listOf(trip()))) { ledger, label -> Actions.addCustomItem(ledger, ledger.trips.single().id, label) }
+        val planned = added.trips.single()
+        val result = Actions.removeCustomItem(added, planned.id, planned.customItems.first().id)
+
+        assertEquals(listOf("Book the ferry"), result.trips.single().customItems.map { it.label })
+    }
+
+    @Test
     fun `an edit survives a later absorb`() {
         val original = reservation(flight(), "m1", "2026-09-01T00:00:00Z")
         val edited = Actions.edit(

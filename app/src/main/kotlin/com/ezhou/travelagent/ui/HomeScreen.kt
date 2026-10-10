@@ -32,6 +32,7 @@ import java.time.temporal.ChronoUnit
 import ledger.Actions
 import ledger.Dashboard
 import ledger.ItemResult
+import ledger.ReservationType
 import ledger.TripView
 import ledger.because
 import ledger.bookings
@@ -46,6 +47,7 @@ private sealed interface HomeSheet {
     data class Sort(val key: String) : HomeSheet
     data class Flagged(val key: String) : HomeSheet
     data class Pending(val trip: String) : HomeSheet
+    data class AddBooking(val trip: String, val startAs: ReservationType) : HomeSheet
     data object NewTrip : HomeSheet
 }
 
@@ -184,7 +186,16 @@ fun HomeScreen(
             val view = dashboard.trip(open.trip)
             val item = view?.checklist?.items?.firstOrNull { it.id == open.item }
             if (view == null || item == null) sheet = null
-            else ItemSheet(view, item, act, onBooking = { sheet = null; onBooking(it) }) { sheet = null }
+            else ItemSheet(
+                view, item, act,
+                onBooking = { sheet = null; onBooking(it) },
+                onAdd = { sheet = HomeSheet.AddBooking(open.trip, it) },
+            ) { sheet = null }
+        }
+        is HomeSheet.AddBooking -> {
+            val view = dashboard.trip(open.trip)
+            if (view == null) sheet = null
+            else BookingFormSheet(listOf(view), view.trip.id, prefill = null, act = act, startAs = open.startAs) { sheet = null }
         }
         is HomeSheet.Sort -> {
             val entry = dashboard.toSort.firstOrNull { it.key == open.key }
@@ -201,7 +212,8 @@ fun HomeScreen(
             val mail = dashboard.unread.firstOrNull { it.messageKey == open.key && it.flagged }
             if (mail == null) sheet = null
             else BookingFormSheet(
-                trips = (dashboard.upcoming + dashboard.past).filter { !it.suggested },
+                // A booking for a trip already over needs no choosing: the past files itself.
+                trips = dashboard.upcoming.filter { !it.suggested },
                 tripId = null,
                 prefill = mail,
                 act = act,

@@ -11,10 +11,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import ledger.Actions
+import ledger.ChecklistItem
 import ledger.InboxItem
 import ledger.ItemResult
 import ledger.Mark
 import ledger.Reservation
+import ledger.ReservationType
 import ledger.Trip
 import ledger.TripView
 import ledger.because
@@ -44,7 +46,15 @@ fun BookingRow(reservation: Reservation, meta: String? = reservation.whenLine(),
 
 /** What one checklist item needs, and the ways to settle it. A suggested trip has no marks to hold. */
 @Composable
-fun ItemSheet(view: TripView, item: ItemResult, act: Act, onBooking: (String) -> Unit, onDismiss: () -> Unit) {
+fun ItemSheet(
+    view: TripView,
+    item: ItemResult,
+    act: Act,
+    onBooking: (String) -> Unit,
+    /** Opens the booking form on the kind of booking that would settle [item]. */
+    onAdd: (ReservationType) -> Unit,
+    onDismiss: () -> Unit,
+) {
     val tripId = view.trip.id
     val standard = item.item
     var note by remember { mutableStateOf<String?>(null) }
@@ -64,18 +74,22 @@ fun ItemSheet(view: TripView, item: ItemResult, act: Act, onBooking: (String) ->
         item.evidence.forEach { booking -> BookingRow(booking) { onBooking(booking.reservationId) } }
         when {
             view.suggested -> Text("Keep this trip to rule an item out.", style = Ink.type.bodySmall, color = Ink.colors.muted)
-            standard == null -> AppButton(
-                if (item.isOpen) "Mark done" else "Mark not done",
-                Modifier.fillMaxWidth(),
-            ) {
-                act { Actions.setCustomItem(it, tripId, item.id, item.isOpen) }
-                onDismiss()
+            standard == null -> {
+                AppButton(if (item.isOpen) "Mark done" else "Mark not done", Modifier.fillMaxWidth()) {
+                    act { Actions.setCustomItem(it, tripId, item.id, item.isOpen) }
+                    onDismiss()
+                }
+                AppButton("Remove", Modifier.fillMaxWidth()) {
+                    act { Actions.removeCustomItem(it, tripId, item.id) }
+                    onDismiss()
+                }
             }
             item.isMarked -> AppButton("Undo", Modifier.fillMaxWidth()) {
                 act { Actions.mark(it, tripId, standard, null) }
                 onDismiss()
             }
             item.isOpen && note == null -> {
+                AppButton("Add a booking", Modifier.fillMaxWidth(), ButtonKind.PRIMARY) { onAdd(standard.settledBy) }
                 AppButton("Not needed", Modifier.fillMaxWidth()) {
                     act { Actions.mark(it, tripId, standard, Mark(Mark.Kind.NOT_NEEDED)) }
                     onDismiss()
@@ -93,6 +107,13 @@ fun ItemSheet(view: TripView, item: ItemResult, act: Act, onBooking: (String) ->
         }
     }
 }
+
+private val ChecklistItem.settledBy: ReservationType
+    get() = when (this) {
+        ChecklistItem.BEDS -> ReservationType.LODGING
+        ChecklistItem.GETTING_AROUND -> ReservationType.CAR
+        ChecklistItem.GETTING_THERE, ChecklistItem.GETTING_BACK, ChecklistItem.CONNECTIONS -> ReservationType.FLIGHT
+    }
 
 /** Creates a trip, or with [existing] edits it. */
 @Composable

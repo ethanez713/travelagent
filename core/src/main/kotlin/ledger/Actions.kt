@@ -99,6 +99,11 @@ object Actions {
             else trip.copy(customItems = trip.customItems.map { if (it.id == itemId) it.copy(done = done) else it })
         })
 
+    fun removeCustomItem(ledger: Ledger, tripId: String, itemId: String): Ledger =
+        ledger.copy(trips = ledger.trips.map { trip ->
+            if (trip.id != tripId) trip else trip.copy(customItems = trip.customItems.filter { it.id != itemId })
+        })
+
     fun edit(ledger: Ledger, resId: String, field: EditableField, value: String?): Ledger =
         ledger.copy(reservations = ledger.reservations.map { r ->
             if (r.reservationId != resId) r

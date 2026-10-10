@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import com.ezhou.travelagent.R
 import ledger.Actions
 import ledger.Reservation
+import ledger.ReservationType
 import ledger.TripView
 import ledger.because
 import ledger.brief
@@ -34,7 +35,7 @@ private sealed interface TripSheet {
     data object Menu : TripSheet
     data object Edit : TripSheet
     data object AddItem : TripSheet
-    data object AddBooking : TripSheet
+    data class AddBooking(val startAs: ReservationType) : TripSheet
 }
 
 /** [readOnly] for a past trip: the same content, with no control that changes anything. */
@@ -159,19 +160,24 @@ fun TripScreen(
         is TripSheet.Item -> {
             val item = view.checklist.items.firstOrNull { it.id == open.item }
             if (item == null) sheet = null
-            else ItemSheet(view, item, act, onBooking = { sheet = null; onBooking(it) }) { sheet = null }
+            else ItemSheet(
+                view, item, act,
+                onBooking = { sheet = null; onBooking(it) },
+                onAdd = { sheet = TripSheet.AddBooking(it) },
+            ) { sheet = null }
         }
         TripSheet.Edit -> TripFormSheet(view.trip, act) { sheet = null }
         TripSheet.AddItem -> AddItemSheet(tripId, act) { sheet = null }
-        TripSheet.AddBooking -> BookingFormSheet(
+        is TripSheet.AddBooking -> BookingFormSheet(
             trips = listOf(view),
             tripId = tripId,
             prefill = null,
             act = act,
+            startAs = open.startAs,
         ) { sheet = null }
         TripSheet.Menu -> TripMenuSheet(
             onEdit = { sheet = TripSheet.Edit },
-            onAddBooking = { sheet = TripSheet.AddBooking },
+            onAddBooking = { sheet = TripSheet.AddBooking(ReservationType.FLIGHT) },
             onDelete = {
                 sheet = null
                 onBack()
