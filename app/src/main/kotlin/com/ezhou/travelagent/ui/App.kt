@@ -84,6 +84,8 @@ fun App(email: String, repository: LedgerRepository, onReconnect: () -> Unit) {
                 if (reservation == null) back()
                 else BookingScreen(
                     reservation = reservation,
+                    replacement = ledger.reservations.firstOrNull { it.reservationId == reservation.supersededBy },
+                    trips = (dashboard.upcoming + dashboard.past).filter { !it.suggested },
                     readOnly = dashboard.past.any { view -> view.members.any { it.reservationId == screen.id } },
                     act = act,
                     onBack = back,

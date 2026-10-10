@@ -20,6 +20,17 @@ class ActionsTest {
     }
 
     @Test
+    fun `a booking taken off its trip goes back to be sorted and the trip stops counting it`() {
+        val planned = trip()
+        val row = reservation(flight(), "m1").copy(tripId = planned.id, filing = Filing.FILED)
+        val result = Actions.unfile(Ledger(trips = listOf(planned), reservations = listOf(row)), row.reservationId)
+
+        assertNull(result.reservations.single().tripId)
+        assertEquals(Filing.INBOX, result.reservations.single().filing)
+        assertEquals(listOf(planned), result.trips)
+    }
+
+    @Test
     fun `an edit survives a later absorb`() {
         val original = reservation(flight(), "m1", "2026-09-01T00:00:00Z")
         val edited = Actions.edit(

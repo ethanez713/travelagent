@@ -27,14 +27,17 @@ import java.util.Locale
 import ledger.Actions
 import ledger.BookingStatus
 import ledger.EditableField
+import ledger.Filing
 import ledger.ParseConfidence
 import ledger.ParsedReservation
 import ledger.Reservation
 import ledger.ReservationType
 import ledger.TripView
 import ledger.UnreadMail
+import ledger.dateLine
 import ledger.displayName
 import ledger.headline
+import ledger.standing
 import ledger.whenLine
 
 fun openLink(context: Context, link: String) {
@@ -46,10 +49,22 @@ fun openLink(context: Context, link: String) {
 }
 
 @Composable
-fun BookingScreen(reservation: Reservation, readOnly: Boolean, act: Act, onBack: () -> Unit) {
+fun BookingScreen(
+    reservation: Reservation,
+    /** The booking that took this one's place, when it was replaced. */
+    replacement: Reservation?,
+    trips: List<TripView>,
+    readOnly: Boolean,
+    act: Act,
+    onBack: () -> Unit,
+) {
     val context = LocalContext.current
     var editing by remember { mutableStateOf<EditableField?>(null) }
+    var moving by remember { mutableStateOf(false) }
     val shown = reservation.effective()
+    val trip = trips.firstOrNull { it.trip.id == reservation.tripId && reservation.filing == Filing.FILED }
+    // Dining and events sit on whichever trip's dates hold them; there is no filing to change.
+    val sortable = !readOnly && (reservation.filing == Filing.FILED || reservation.filing == Filing.INBOX)
 
     Column(Modifier.fillMaxSize()) {
         TopBar(reservation.headline(), onBack)
@@ -58,7 +73,14 @@ fun BookingScreen(reservation: Reservation, readOnly: Boolean, act: Act, onBack:
             contentPadding = PaddingValues(start = Space.gutter, end = Space.gutter, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(Space.sibling),
         ) {
-            item { Value(shown.whenLine() + " · " + sourceLine(reservation), Ink.colors.body) }
+            item {
+                val facts = listOfNotNull(
+                    shown.whenLine(),
+                    sourceLine(reservation),
+                    replacement?.let { "replaced by ${it.headline()}" } ?: reservation.standing,
+                )
+                Value(facts.joinToString(" · "), Ink.colors.body)
+            }
             item {
                 PaperCard {
                     EditableField.entries.forEach { field ->
@@ -74,6 +96,21 @@ fun BookingScreen(reservation: Reservation, readOnly: Boolean, act: Act, onBack:
                     }
                 }
             }
+            if (sortable) {
+                item {
+                    PaperCard {
+                        ListRow(
+                            title = "Trip",
+                            titleColor = Ink.colors.muted,
+                            trailing = {
+                                Value(trip?.trip?.displayName ?: "not on a trip", Ink.colors.heading, Modifier.widthIn(max = 210.dp))
+                                Chevron()
+                            },
+                            onClick = { moving = true },
+                        )
+                    }
+                }
+            }
             reservation.origin?.let { origin ->
                 item { AppButton("Open email", Modifier.fillMaxWidth()) { openLink(context, origin.link) } }
             }
@@ -82,6 +119,28 @@ fun BookingScreen(reservation: Reservation, readOnly: Boolean, act: Act, onBack:
 
     editing?.let { field ->
         FieldSheet(reservation, field, act) { editing = null }
+    }
+    if (moving) {
+        val id = reservation.reservationId
+        Sheet(if (trip == null) "Add to a trip" else "Move to another trip", onDismiss = { moving = false }) {
+            trips.filter { it.trip.id != trip?.trip?.id }.forEach { view ->
+                ListRow(view.trip.displayName, trailing = { Value(view.dateLine(withYear = true)) }) {
+                    act { Actions.file(it, id, view.trip.id) }
+                    moving = false
+                }
+            }
+            if (trip != null) {
+                AppButton("Take off ${trip.trip.displayName}", Modifier.fillMaxWidth()) {
+                    act { Actions.unfile(it, id) }
+                    moving = false
+                }
+            }
+            AppButton("Not mine", Modifier.fillMaxWidth(), ButtonKind.DANGER) {
+                moving = false
+                onBack()
+                act { Actions.notMine(it, id) }
+            }
+        }
     }
 }
 

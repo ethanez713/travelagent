@@ -29,6 +29,12 @@ object Actions {
             if (r.reservationId == resId) r.copy(tripId = tripId, filing = Filing.FILED) else r
         })
 
+    /** Back to be sorted: the booking stays yours, and its trip stops counting it. */
+    fun unfile(ledger: Ledger, resId: String): Ledger =
+        ledger.copy(reservations = ledger.reservations.map { r ->
+            if (r.reservationId == resId) r.copy(tripId = null, filing = Filing.INBOX) else r
+        })
+
     fun fileAsNewTrip(ledger: Ledger, resIds: List<String>, name: String): Ledger {
         val ids = resIds.toSet()
         val chosen = ledger.reservations.filter { it.reservationId in ids }
