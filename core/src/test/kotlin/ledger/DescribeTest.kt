@@ -17,6 +17,19 @@ class DescribeTest {
     }
 
     @Test
+    fun `a booking entered by hand is named by its title, with its route only when that is two codes`() {
+        fun manual(title: String, from: String, to: String) = Reservation.of(
+            ParsedReservation(
+                ReservationType.FERRY, BookingStatus.CONFIRMED, title,
+                fromName = from, toName = to, parseConfidence = ParseConfidence.MANUAL,
+            ),
+            origin = null,
+        )
+        assertEquals("Douro valley day cruise", manual("Douro valley day cruise", "Porto", "Porto").headline())
+        assertEquals("WN 3581 ORD→PDX", manual("WN 3581", "ord", "PDX").headline())
+    }
+
+    @Test
     fun `consecutive nights collapse into ranges`() {
         val nights = listOf("2026-11-21", "2026-11-22", "2026-11-23", "2026-11-27").map(::day)
         assertEquals("4 nights · 21–23 Nov, 27 Nov", nightRanges(nights))

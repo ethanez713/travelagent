@@ -33,6 +33,12 @@ private fun Reservation.whoAndRoute(): String {
     val from = shortPlace(parsed.fromName)
     val to = shortPlace(parsed.toName)
     val route = if (from != null && to != null) "$from→$to" else from ?: to
+    if (who.isEmpty() && parsed.parseConfidence == ParseConfidence.MANUAL && parsed.title.isNotBlank()) {
+        // You named it. A route of two codes still helps beside `WN 3581`; one of two city names
+        // only repeats what a title like `Bus to Portland` already says.
+        val codes = route?.takeIf { from.isCode() && to.isCode() }
+        return listOfNotNull(parsed.title.trim(), codes).joinToString(" ")
+    }
     if (route != null && who.isNotEmpty() && route.startsWithName(who)) return route
     return listOfNotNull(who.takeIf { it.isNotEmpty() }, route).joinToString(" ")
 }
@@ -54,11 +60,13 @@ val ChecklistItem.label: String
         ChecklistItem.GETTING_AROUND -> "getting around"
     }
 
+private fun String?.isCode(): Boolean = this != null && length == 3 && all { it.isUpperCase() }
+
 private fun String.startsWithName(name: String): Boolean =
     equals(name, ignoreCase = true) || startsWith("$name ", ignoreCase = true) || startsWith("$name,", ignoreCase = true)
 
 /** `Tokyo Narita (NRT)` → `NRT`; `New York, NY - Moynihan Train Hall` → `New York, NY`. */
-private fun shortPlace(name: String?): String? {
+internal fun shortPlace(name: String?): String? {
     val text = name?.trim()?.takeIf { it.isNotEmpty() } ?: return null
     CODE.find(text)?.groupValues?.get(1)?.let { return it.uppercase(Locale.ROOT) }
     if (text.length == 3 && text.all { it.isLetter() }) return text.uppercase(Locale.ROOT)
