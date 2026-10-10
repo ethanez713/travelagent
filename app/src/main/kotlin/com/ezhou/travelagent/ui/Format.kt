@@ -77,7 +77,11 @@ fun scanStatus(scan: WorkInfo?): String = when (scan?.state) {
         val total = scan.progress.getInt(ScanWorker.KEY_TOTAL, 0)
         if (total > 0) "Scanning… $fetched of $total messages" else "Scanning…"
     }
-    WorkInfo.State.SUCCEEDED -> "Last scan read ${scan.outputData.getInt(ScanWorker.KEY_FOUND, 0)} booking emails"
+    WorkInfo.State.SUCCEEDED -> when (val found = scan.outputData.getInt(ScanWorker.KEY_FOUND, 0)) {
+        0 -> "Last scan found nothing new"
+        1 -> "Last scan read 1 booking email"
+        else -> "Last scan read $found booking emails"
+    }
     WorkInfo.State.FAILED -> scan.outputData.getString(ScanWorker.KEY_ERROR) ?: "Scan failed"
     WorkInfo.State.BLOCKED, WorkInfo.State.CANCELLED -> "Scan stopped"
 }
