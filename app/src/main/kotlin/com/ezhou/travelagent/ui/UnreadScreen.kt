@@ -18,9 +18,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 import ledger.Actions
 import ledger.TripView
 import ledger.UnreadMail
@@ -40,7 +37,7 @@ fun UnreadScreen(unread: List<UnreadMail>, trips: List<TripView>, act: Act, onBa
     }
 
     Column(Modifier.fillMaxSize()) {
-        TopBar("Unread travel mail", onBack)
+        TopBar("Couldn't read", onBack)
         LazyColumn(
             Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = Space.gutter, end = Space.gutter, bottom = 24.dp),
@@ -59,7 +56,7 @@ fun UnreadScreen(unread: List<UnreadMail>, trips: List<TripView>, act: Act, onBa
                         mails.forEach { mail ->
                             ListRow(
                                 title = mail.subject,
-                                trailing = { Value(mail.receivedAt.atZone(ZoneId.systemDefault()).format(RECEIVED)) },
+                                trailing = { Value(mail.receivedAt.receivedDate()) },
                                 onClick = { open = mail.messageKey },
                             )
                         }
@@ -71,7 +68,7 @@ fun UnreadScreen(unread: List<UnreadMail>, trips: List<TripView>, act: Act, onBa
 
     unread.firstOrNull { it.messageKey == open }?.let { mail ->
         Sheet(mail.subject, onDismiss = { open = null }) {
-            Value(listOfNotNull(mail.senderDomain, mail.receivedAt.atZone(ZoneId.systemDefault()).format(RECEIVED)).joinToString(" · "))
+            Value(listOfNotNull(mail.senderDomain, mail.receivedAt.receivedDate()).joinToString(" · "))
             AppButton("Open email", Modifier.fillMaxWidth()) { openLink(context, mail.link) }
             AppButton("Enter details", Modifier.fillMaxWidth()) {
                 open = null
@@ -87,5 +84,3 @@ fun UnreadScreen(unread: List<UnreadMail>, trips: List<TripView>, act: Act, onBa
         BookingFormSheet(trips, tripId = null, prefill = mail, act = act) { entering = null }
     }
 }
-
-private val RECEIVED: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)

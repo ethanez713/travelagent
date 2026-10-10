@@ -31,7 +31,7 @@ object SheetPages {
     private fun TripView.missingText(): String = checklist.items
         .filter { it.state == ItemResult.State.MISSING }
         .joinToString("; ") { item ->
-            val note = item.brief
+            val note = item.sheetBrief
             if (item.item == null || note.isBlank() || note.equals(item.title, ignoreCase = true)) item.title
             else "${item.title} · $note"
         }
@@ -56,7 +56,7 @@ object SheetPages {
 
     private fun ItemResult.detailCell(): String {
         val note = when (state) {
-            ItemResult.State.MISSING, ItemResult.State.UNKNOWN -> brief
+            ItemResult.State.MISSING, ItemResult.State.UNKNOWN -> sheetBrief
             ItemResult.State.NOT_NEEDED, ItemResult.State.HANDLED -> detail
             ItemResult.State.DONE -> when {
                 item == ChecklistItem.BEDS && evidence.isEmpty() -> "no nights away"

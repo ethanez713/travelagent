@@ -26,9 +26,10 @@ import ledger.brief
 import ledger.displayName
 import ledger.headline
 import ledger.longDateLine
+import ledger.outsideTrip
 import ledger.standing
 import ledger.title
-import ledger.whenLine
+import ledger.usWhen
 
 private sealed interface TripSheet {
     data class Item(val item: String) : TripSheet
@@ -116,8 +117,11 @@ fun TripScreen(
                             ListRow(
                                 title = booking.headline(),
                                 leading = { Glyph(typeIcon(booking.effective().type)) },
-                                meta = booking.whenLine(),
-                                trailing = { Text("Add", style = Ink.type.control, color = Ink.colors.textAccent) },
+                                meta = booking.usWhen(),
+                                trailing = {
+                                    if (booking.outsideTrip(view.start, view.end)) Tag("outside trip dates")
+                                    Text("Add", style = Ink.type.control, color = Ink.colors.textAccent)
+                                },
                                 onClick = { act { Actions.file(it, booking.reservationId, tripId) } },
                             )
                         }
@@ -135,18 +139,22 @@ fun TripScreen(
                     view.members.sortedWith(
                         compareBy<Reservation> { it.standing != null }.thenBy(nullsLast()) { it.effective().dateSpan?.start },
                     ).forEach { booking ->
-                        BookingRow(booking) { onBooking(booking.reservationId) }
+                        BookingRow(booking, outside = booking.outsideTrip(view.start, view.end)) {
+                            onBooking(booking.reservationId)
+                        }
                     }
                 }
             }
 
             if (view.background.isNotEmpty()) {
-                item { Eyebrow("Also then", view.background.size, expanded = alsoOpen) { alsoOpen = !alsoOpen } }
+                item { Eyebrow("Dining and events", view.background.size, expanded = alsoOpen) { alsoOpen = !alsoOpen } }
                 if (alsoOpen) {
                     item {
                         PaperCard {
                             view.background.sortedBy { it.effective().dateSpan?.start }.forEach { booking ->
-                                BookingRow(booking) { onBooking(booking.reservationId) }
+                                BookingRow(booking, outside = booking.outsideTrip(view.start, view.end)) {
+                                    onBooking(booking.reservationId)
+                                }
                             }
                         }
                     }

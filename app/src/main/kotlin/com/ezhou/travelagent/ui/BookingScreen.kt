@@ -34,11 +34,13 @@ import ledger.Reservation
 import ledger.ReservationType
 import ledger.TripView
 import ledger.UnreadMail
-import ledger.dateLine
 import ledger.displayName
 import ledger.headline
 import ledger.standing
-import ledger.whenLine
+import ledger.usDateLine
+import ledger.usText
+import ledger.usTextWithZone
+import ledger.usWhen
 
 fun openLink(context: Context, link: String) {
     try {
@@ -75,7 +77,7 @@ fun BookingScreen(
         ) {
             item {
                 val facts = listOfNotNull(
-                    shown.whenLine(),
+                    shown.usWhen(),
                     sourceLine(reservation),
                     replacement?.let { "replaced by ${it.headline()}" } ?: reservation.standing,
                 )
@@ -124,7 +126,7 @@ fun BookingScreen(
         val id = reservation.reservationId
         Sheet(if (trip == null) "Add to a trip" else "Move to another trip", onDismiss = { moving = false }) {
             trips.filter { it.trip.id != trip?.trip?.id }.forEach { view ->
-                ListRow(view.trip.displayName, trailing = { Value(view.dateLine(withYear = true)) }) {
+                ListRow(view.trip.displayName, trailing = { Value(view.usDateLine()) }) {
                     act { Actions.file(it, id, view.trip.id) }
                     moving = false
                 }
@@ -153,7 +155,7 @@ private fun FieldSheet(reservation: Reservation, field: EditableField, act: Act,
         EditableField.STATUS -> BookingStatus.entries.map { it.name }
         else -> null
     }
-    var text by remember { mutableStateOf(reservation.effective().valueOf(field)) }
+    var text by remember { mutableStateOf(reservation.effective().editText(field)) }
     val timed = field == EditableField.START || field == EditableField.END
     val read = if (timed) parseTime(text) else null
     val valid = !timed || read != null
@@ -271,7 +273,7 @@ fun BookingFormSheet(
                 AppButton("Sort later", kind = if (trip == null) ButtonKind.PRIMARY else ButtonKind.SECONDARY) { trip = null }
                 trips.forEach { view ->
                     AppButton(
-                        "${view.trip.displayName} · ${view.dateLine()}",
+                        "${view.trip.displayName} · ${view.usDateLine()}",
                         kind = if (trip == view.trip.id) ButtonKind.PRIMARY else ButtonKind.SECONDARY,
                     ) { trip = view.trip.id }
                 }
@@ -317,8 +319,8 @@ private fun Reservation.valueOf(field: EditableField): String = when (field) {
     EditableField.TITLE -> parsed.title
     EditableField.TYPE -> parsed.type.wire
     EditableField.STATUS -> parsed.bookingStatus.wire
-    EditableField.START -> parsed.start?.render().orEmpty()
-    EditableField.END -> parsed.end?.render().orEmpty()
+    EditableField.START -> parsed.start?.usTextWithZone().orEmpty()
+    EditableField.END -> parsed.end?.usTextWithZone().orEmpty()
     EditableField.FROM -> parsed.fromName.orEmpty()
     EditableField.TO -> parsed.toName.orEmpty()
     EditableField.CONFIRMATION -> parsed.confirmation.orEmpty()
@@ -329,4 +331,10 @@ private val ENTERABLE = listOf(
     ReservationType.FLIGHT, ReservationType.RAIL, ReservationType.BUS,
     ReservationType.FERRY, ReservationType.LODGING, ReservationType.CAR,
 )
-private const val TIME_HINT = "2026-11-21 08:00"
+private fun Reservation.editText(field: EditableField): String = when (field) {
+    EditableField.START -> parsed.start?.usText().orEmpty()
+    EditableField.END -> parsed.end?.usText().orEmpty()
+    else -> valueOf(field)
+}
+
+private const val TIME_HINT = "11/21/26 8:00am"

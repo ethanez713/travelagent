@@ -17,8 +17,9 @@ import ledger.TripClusterer
 import ledger.TripView
 import ledger.WallTime
 import ledger.headline
-import ledger.oneLine
-import ledger.whenLine
+import ledger.usDate
+import ledger.usLine
+import ledger.usWhen
 
 typealias Act = ((Ledger) -> Ledger) -> Unit
 
@@ -50,7 +51,7 @@ val ItemResult.isMarked: Boolean
     get() = item != null && (state == ItemResult.State.NOT_NEEDED || state == ItemResult.State.HANDLED)
 
 fun InboxItem.File.proposalLine(): String =
-    reservation.whenLine() + " → " + (proposed?.name ?: "no trip yet")
+    reservation.usWhen() + " → " + (proposed?.name ?: "no trip yet")
 
 fun InboxItem.headline(): String = when (this) {
     is InboxItem.File -> reservation.headline()
@@ -61,13 +62,13 @@ fun parseDate(text: String): LocalDate? = DateText.date(text, LocalDate.now())
 
 fun parseTime(text: String): WallTime? = DateText.wallTime(text, LocalDate.now())
 
-fun LocalDate.spoken(): String = format(SPOKEN_DAY)
+fun LocalDate.spoken(): String = "${format(WEEKDAY)} ${usDate()}"
 
 fun WallTime.spoken(): String =
-    if (precision == Precision.DATETIME) value.format(SPOKEN_TIME) else date.spoken()
+    if (precision == Precision.DATETIME) "${date.spoken()} ${value.format(CLOCK)}" else date.spoken()
 
-const val DATE_ERROR = "Not a date. Try 21 Nov 2026 or 11/21/2026"
-const val TIME_ERROR = "Not a date. Try 21 Nov 2026 8:00am"
+const val DATE_ERROR = "Not a date. Try 11/21/26"
+const val TIME_ERROR = "Not a date. Try 11/21/26 8:00am"
 
 fun scanStatus(scan: WorkInfo?): String = when (scan?.state) {
     null -> "Not scanned since the app was installed"
@@ -91,13 +92,13 @@ val WorkInfo?.isRunning: Boolean
 
 private const val SUGGESTED = "suggested:"
 
-private val SPOKEN_DAY: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE d MMM yyyy", Locale.ENGLISH)
-private val SPOKEN_TIME: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE d MMM yyyy HH:mm", Locale.ENGLISH)
-
-private val RECEIVED_DAY: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
+private val WEEKDAY: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE", Locale.ENGLISH)
+private val CLOCK: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.US)
 
 /** When the mail arrived. Not a trip date. */
-fun Instant.receivedLabel(): String = "Received " + atZone(ZoneId.systemDefault()).format(RECEIVED_DAY)
+fun Instant.receivedDate(): String = atZone(ZoneId.systemDefault()).toLocalDate().usDate()
+
+fun Instant.receivedLabel(): String = "Received ${receivedDate()}"
 
 fun InboxItem.leadType() = when (this) {
     is InboxItem.File -> reservation.effective().type
@@ -106,5 +107,5 @@ fun InboxItem.leadType() = when (this) {
 
 fun InboxItem.metaLine(): String = when (this) {
     is InboxItem.File -> proposalLine()
-    is InboxItem.Change -> "replaces " + older.oneLine()
+    is InboxItem.Change -> "replaces " + older.usLine()
 }

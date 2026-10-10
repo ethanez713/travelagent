@@ -216,7 +216,12 @@ fun AppButton(
     val (fill, label) = when (kind) {
         ButtonKind.PRIMARY -> Ink.colors.accent to Ink.colors.onAccent
         ButtonKind.SECONDARY -> Ink.colors.card to Ink.colors.heading
-        ButtonKind.DANGER -> Ink.colors.danger to Ink.colors.onDanger
+        ButtonKind.DANGER -> Ink.colors.card to Ink.colors.textDanger
+    }
+    val border = when (kind) {
+        ButtonKind.SECONDARY -> Ink.colors.borderDefault
+        ButtonKind.DANGER -> Ink.colors.danger
+        ButtonKind.PRIMARY -> null
     }
     // The 36 control sits inside a 44 target, so the visible button keeps the system's height.
     Box(
@@ -229,7 +234,7 @@ fun AppButton(
         Box(
             Modifier.requiredHeight(36.dp)
                 .background(fill, shape)
-                .then(if (kind == ButtonKind.SECONDARY) Modifier.border(1.dp, Ink.colors.borderDefault, shape) else Modifier)
+                .then(if (border != null) Modifier.border(1.dp, border, shape) else Modifier)
                 .padding(horizontal = 12.dp),
             contentAlignment = Alignment.Center,
         ) {

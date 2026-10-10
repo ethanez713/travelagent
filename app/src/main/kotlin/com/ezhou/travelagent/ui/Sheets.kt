@@ -21,22 +21,29 @@ import ledger.Trip
 import ledger.TripView
 import ledger.because
 import ledger.brief
-import ledger.dateLine
 import ledger.displayName
 import ledger.headline
 import ledger.standing
 import ledger.title
-import ledger.whenLine
+import ledger.usDate
+import ledger.usDateLine
+import ledger.usWhen
 
 @Composable
-fun BookingRow(reservation: Reservation, meta: String? = reservation.whenLine(), onClick: (() -> Unit)? = null) {
+fun BookingRow(
+    reservation: Reservation,
+    meta: String? = reservation.usWhen(),
+    outside: Boolean = false,
+    onClick: (() -> Unit)? = null,
+) {
     val standing = reservation.standing
     ListRow(
         title = reservation.headline(),
         leading = { Glyph(typeIcon(reservation.effective().type)) },
         meta = meta,
-        trailing = if (onClick != null || standing != null) ({
+        trailing = if (onClick != null || standing != null || outside) ({
             if (standing != null) Tag(standing)
+            if (outside) Tag("outside trip dates")
             if (onClick != null) Chevron()
         }) else null,
         titleColor = if (standing == null) Ink.colors.body else Ink.colors.faint,
@@ -119,8 +126,8 @@ private val ChecklistItem.settledBy: ReservationType
 @Composable
 fun TripFormSheet(existing: Trip?, act: Act, onDismiss: () -> Unit) {
     var name by remember { mutableStateOf(existing?.name.orEmpty()) }
-    var start by remember { mutableStateOf(existing?.plannedStart?.toString().orEmpty()) }
-    var end by remember { mutableStateOf(existing?.plannedEnd?.toString().orEmpty()) }
+    var start by remember { mutableStateOf(existing?.plannedStart?.usDate().orEmpty()) }
+    var end by remember { mutableStateOf(existing?.plannedEnd?.usDate().orEmpty()) }
     var destination by remember { mutableStateOf(existing?.destination.orEmpty()) }
     val from = parseDate(start)
     val to = parseDate(end)
@@ -164,7 +171,7 @@ fun PendingSheet(view: TripView, act: Act, onDismiss: () -> Unit) {
             ListRow(
                 title = booking.headline(),
                 leading = { Glyph(typeIcon(booking.effective().type)) },
-                meta = booking.whenLine(),
+                meta = booking.usWhen(),
                 trailing = { Text("Add", style = Ink.type.control, color = Ink.colors.textAccent) },
                 onClick = { act { Actions.file(it, booking.reservationId, tripId) } },
             )
@@ -223,7 +230,7 @@ private fun FileSheet(
     var step by remember { mutableStateOf(SortStep.CHOOSE) }
     var name by remember { mutableStateOf("") }
     Sheet(item.reservation.headline(), onDismiss) {
-        Value(item.reservation.whenLine())
+        Value(item.reservation.usWhen())
         when (step) {
             SortStep.CHOOSE -> {
                 val proposed = item.proposed
@@ -250,7 +257,7 @@ private fun FileSheet(
                 }
             }
             SortStep.OTHER_TRIP -> trips.forEach { view ->
-                ListRow(view.trip.displayName, trailing = { Value(view.dateLine(withYear = true)) }) {
+                ListRow(view.trip.displayName, trailing = { Value(view.usDateLine()) }) {
                     act { Actions.file(it, id, view.trip.id) }
                     onDismiss()
                 }
@@ -266,4 +273,4 @@ private fun FileSheet(
     }
 }
 
-const val DATE_HINT = "2026-11-21"
+const val DATE_HINT = "11/21/26"

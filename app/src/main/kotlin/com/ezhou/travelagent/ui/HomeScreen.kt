@@ -38,7 +38,7 @@ import ledger.because
 import ledger.bookings
 import ledger.brief
 import ledger.countdown
-import ledger.dateLine
+import ledger.usDateLine
 import ledger.displayName
 import ledger.title
 
@@ -88,7 +88,7 @@ fun HomeScreen(
 
             val flagged = dashboard.unread.filter { it.flagged }
             if (flagged.isNotEmpty()) {
-                item { Eyebrow("Flagged by you", flagged.size) }
+                item { Eyebrow("Labelled in Gmail", flagged.size) }
                 item {
                     PaperCard {
                         flagged.forEach { mail ->
@@ -149,7 +149,7 @@ fun HomeScreen(
                             dashboard.past.forEach { view ->
                                 ListRow(
                                     title = view.trip.displayName,
-                                    meta = "${view.dateLine(withYear = true)} · ${bookings(view.members.size)}",
+                                    meta = "${view.usDateLine()} · ${bookings(view.members.size)}",
                                     trailing = { Chevron() },
                                     onClick = { onTrip(view.key) },
                                 )
@@ -162,7 +162,7 @@ fun HomeScreen(
             if (dashboard.unreadCount > 0) {
                 item {
                     ListRow(
-                        title = "Unread travel mail",
+                        title = "Travel mail the app couldn't read",
                         leading = { Glyph(R.drawable.ic_mail) },
                         trailing = {
                             Value(dashboard.unreadCount.toString())
@@ -284,7 +284,7 @@ private fun TripCard(
                 if (view.total > 0) Value("${view.done} of ${view.total}", Ink.colors.body)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Value(view.dateLine())
+                Value(view.usDateLine())
                 countdown(view.start, view.end, today)?.let { until ->
                     Value("·", Ink.colors.faint)
                     if (open.isNotEmpty() && startsSoon(view, today)) Marker(until, Ink.type.monoCaption)
