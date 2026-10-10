@@ -114,8 +114,8 @@ class ChecklistTest {
             cities,
         ).item(ChecklistItem.CONNECTIONS)
         assertEquals(ItemResult.State.MISSING, broken.state)
-        assertTrue(cities.cityOf("EZE")!! in broken.detail, broken.detail)
-        assertTrue(cities.cityOf("CUN")!! in broken.detail, broken.detail)
+        assertTrue("EZE" in broken.detail, broken.detail)
+        assertTrue("CUN" in broken.detail, broken.detail)
 
         val unresolved = Checklist.evaluate(
             trip(name = "Unknown", start = null, end = null),

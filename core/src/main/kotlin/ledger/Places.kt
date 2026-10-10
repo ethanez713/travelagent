@@ -1,5 +1,6 @@
 package ledger
 
+import java.text.Normalizer
 import java.util.zip.GZIPInputStream
 
 /** An airport or other place a reservation names, with the zone its wall times are in. */
@@ -41,6 +42,13 @@ class PlaceDirectory(val places: List<Place>) {
         .flatMap { place -> (listOf(place.name) + place.aliases).map { slug(it) to place } }
         .filterNot { it.first.isEmpty() }
         .toMap()
+
+    /** Every city an airport serves: lower case, unaccented, up to any `/`. */
+    val cityNames: Set<String> by lazy {
+        places.mapNotNull { place ->
+            place.city?.substringBefore('/')?.trim()?.lowercase()?.let(::unaccented)?.takeIf { it.isNotEmpty() }
+        }.toSet()
+    }
 
     /** `Tokyo Narita (NRT)`, `SFO`, `New York, NY - Moynihan Train Hall` — whatever a parse read. */
     fun resolve(name: String?): Place? {
@@ -125,3 +133,9 @@ class PlaceDirectory(val places: List<Place>) {
         }
     }
 }
+
+/** `San José` and `San Jose` are one city, whichever a vendor or a keyboard produced. */
+internal fun unaccented(text: String): String =
+    Normalizer.normalize(text, Normalizer.Form.NFD).replace(COMBINING_MARKS, "")
+
+private val COMBINING_MARKS = Regex("""\p{M}+""")

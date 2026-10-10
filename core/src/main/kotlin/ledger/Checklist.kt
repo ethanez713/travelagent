@@ -222,7 +222,9 @@ private fun connections(legs: List<Reservation>, cities: Cities): ItemResult {
         val departed = ends[index].first
         when {
             arrived == null || departed == null -> unresolved = true
-            arrived != departed -> breaks += "$arrived → $departed"
+            arrived != departed -> breaks += "arrive " +
+                shortPlace(legs[index - 1].effective().parsed.toName) + ", leave from " +
+                shortPlace(legs[index].effective().parsed.fromName)
         }
     }
     return when {

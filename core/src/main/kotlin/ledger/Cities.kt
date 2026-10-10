@@ -69,14 +69,34 @@ class Cities(val places: PlaceDirectory, home: List<String>, regions: List<Regio
         val dash = withoutParen.indexOf(" - ")
         val cut = listOf(comma, dash).filter { it >= 0 }.minOrNull()
         val head = if (cut == null) withoutParen else withoutParen.substring(0, cut)
-        val collapsed = head.lowercase(Locale.ROOT).replace(WHITESPACE, " ").trim()
-        return collapsed.takeIf { it.isNotEmpty() }
+        val collapsed = unaccented(head.lowercase(Locale.ROOT)).replace(WHITESPACE, " ").trim()
+        return collapsed.takeIf { it.isNotEmpty() }?.let(::leadingCity)
     }
+
+    /**
+     * `washington dc` and `porto campanha` name a city and then say more. A metro is taken
+     * first, because the airport table also lists `Washington DC` as a city of its own; after
+     * that the longest run of leading words that is a city wins, so `san jose del cabo` is not
+     * San Jose. A name that opens with no city stays as written.
+     */
+    private fun leadingCity(text: String): String {
+        METRO_CITIES.firstOrNull { text == it || text.startsWith("$it ") }?.let { return it }
+        val words = text.split(' ')
+        for (count in words.size downTo 1) {
+            val head = words.take(count).joinToString(" ")
+            if (head.length >= SHORTEST_CITY && head in places.cityNames) return head
+        }
+        return text
+    }
+
 
     companion object {
         private val PAREN = Regex("""\(([A-Za-z]{3})\)""")
         private val PAREN_BLOCK = Regex("""\s*\([A-Za-z]{3}\)\s*""")
         private val WHITESPACE = Regex("""\s+""")
+
+        /** Below this a leading word is as likely a particle (`po`, `la`) as a city. */
+        private const val SHORTEST_CITY = 4
 
         private val METRO: Map<String, String> = listOf(
             "washington" to listOf("DCA", "IAD", "BWI", "WAS"),
@@ -90,5 +110,7 @@ class Cities(val places: PlaceDirectory, home: List<String>, regions: List<Regio
             "rome" to listOf("FCO", "CIA"),
             "mexico city" to listOf("MEX", "NLU"),
         ).flatMap { (city, codes) -> codes.map { it to city } }.toMap()
+
+        private val METRO_CITIES: Set<String> = METRO.values.toSet()
     }
 }

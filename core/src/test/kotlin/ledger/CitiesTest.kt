@@ -27,6 +27,21 @@ class CitiesTest {
     }
 
     @Test
+    fun `a name that opens with a city and says more is that city`() {
+        assertTrue(cities.isHome("Chicago IL"))
+        assertTrue(cities.isHome("Chicago Union Station"))
+        assertEquals("porto", cities.cityOf("Porto Campanha"))
+        assertEquals(cities.cityOf("OPO"), cities.cityOf("Porto Campanha"))
+        assertEquals("new york", cities.cityOf("New York Penn Station"))
+    }
+
+    @Test
+    fun `the longest leading city wins, and a name that opens with none stays as written`() {
+        assertEquals("san jose del cabo", cities.cityOf("San Jose del Cabo"))
+        assertEquals("lisboa santa apolonia", cities.cityOf("Lisboa Santa Apolonia"))
+    }
+
+    @Test
     fun `an unknown bare code is not a city`() {
         assertNull(cities.cityOf("XQZ"))
     }
