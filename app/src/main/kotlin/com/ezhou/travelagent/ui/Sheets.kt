@@ -22,16 +22,22 @@ import ledger.brief
 import ledger.dateLine
 import ledger.displayName
 import ledger.headline
+import ledger.standing
 import ledger.title
 import ledger.whenLine
 
 @Composable
 fun BookingRow(reservation: Reservation, meta: String? = reservation.whenLine(), onClick: (() -> Unit)? = null) {
+    val standing = reservation.standing
     ListRow(
         title = reservation.headline(),
         leading = { Glyph(typeIcon(reservation.effective().type)) },
         meta = meta,
-        trailing = if (onClick != null) ({ Chevron() }) else null,
+        trailing = if (onClick != null || standing != null) ({
+            if (standing != null) Tag(standing)
+            if (onClick != null) Chevron()
+        }) else null,
+        titleColor = if (standing == null) Ink.colors.body else Ink.colors.faint,
         onClick = onClick,
     )
 }

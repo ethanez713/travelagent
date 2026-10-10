@@ -37,6 +37,14 @@ private fun Reservation.whoAndRoute(): String {
     return listOfNotNull(who.takeIf { it.isNotEmpty() }, route).joinToString(" ")
 }
 
+/** Why a booking no longer counts toward its trip; null while it does. */
+val Reservation.standing: String?
+    get() = when {
+        supersededBy != null -> "replaced"
+        effective().bookingStatus == BookingStatus.CANCELLED -> "cancelled"
+        else -> null
+    }
+
 val ChecklistItem.label: String
     get() = when (this) {
         ChecklistItem.GETTING_THERE -> "getting there"

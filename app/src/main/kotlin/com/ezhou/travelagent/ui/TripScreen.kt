@@ -18,12 +18,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.ezhou.travelagent.R
 import ledger.Actions
+import ledger.Reservation
 import ledger.TripView
 import ledger.because
 import ledger.brief
 import ledger.displayName
 import ledger.headline
 import ledger.longDateLine
+import ledger.standing
 import ledger.title
 import ledger.whenLine
 
@@ -122,13 +124,16 @@ fun TripScreen(
                 }
             }
 
-            item { Eyebrow("Bookings", view.members.size) }
+            item { Eyebrow("Bookings", view.members.count { it.standing == null }) }
             item {
                 PaperCard(tentative = view.suggested) {
                     if (view.members.isEmpty()) {
                         Text("Nothing booked yet.", style = Ink.type.bodySmall, color = Ink.colors.muted)
                     }
-                    view.members.sortedBy { it.effective().dateSpan?.start }.forEach { booking ->
+                    // What still counts reads first; a cancelled or replaced booking stays findable below it.
+                    view.members.sortedWith(
+                        compareBy<Reservation> { it.standing != null }.thenBy(nullsLast()) { it.effective().dateSpan?.start },
+                    ).forEach { booking ->
                         BookingRow(booking) { onBooking(booking.reservationId) }
                     }
                 }
