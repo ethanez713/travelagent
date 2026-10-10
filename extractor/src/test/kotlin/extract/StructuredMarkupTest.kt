@@ -33,6 +33,17 @@ class StructuredMarkupTest {
     }
 
     @Test
+    fun `a car rental is named for the company and placed where the car is collected`() {
+        val car = Fixtures.reservations("car-jsonld-rental.eml").single()
+        assertEquals(ReservationType.CAR, car.type)
+        assertEquals("Peak Rentals", car.provider)
+        assertEquals("Peak Rentals", car.title)
+        assertEquals("Denver International Airport", car.fromName)
+        assertEquals("Denver International Airport", car.toName)
+        assertEquals("2027-01-27T13:00", car.start!!.render())
+    }
+
+    @Test
     fun `an offset timestamp keeps the vendor's wall time and claims no zone`() {
         val outbound = Fixtures.reservations("united-flight-jsonld.eml").first()
         assertEquals("2026-11-03T11:20", outbound.start!!.render())

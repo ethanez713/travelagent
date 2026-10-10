@@ -1,0 +1,23 @@
+From: Peak Rentals <confirm@peakrentals.example>
+To: someone@example.com
+Subject: Your car rental confirmation
+Date: Fri, 9 Oct 2026 12:00:00 +0000
+Message-ID: <car-1@peakrentals.example>
+MIME-Version: 1.0
+Content-Type: text/html; charset="utf-8"
+
+<html><head>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "RentalCarReservation",
+  "reservationNumber": "PR6",
+  "provider": { "@type": "Organization", "name": "Peak Rentals" },
+  "reservationFor": { "@type": "RentalCar", "name": "Compact SUV" },
+  "pickupLocation": { "@type": "Place", "name": "Denver International Airport" },
+  "pickupTime": "2027-01-27T13:00:00",
+  "dropoffLocation": { "@type": "Place", "name": "Denver International Airport" },
+  "dropoffTime": "2027-02-03T10:00:00"
+}
+</script>
+</head><body>Drive safe.</body></html>

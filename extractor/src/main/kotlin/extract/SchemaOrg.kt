@@ -65,8 +65,9 @@ object SchemaOrg {
         val provider = providerOf(type, node, leg)
         val carrier = carrierCodeOf(type, leg)
         val number = serviceNumberOf(type, leg, carrier)
-        val from = leg.place(fromKeys(type)) ?: leg.selfAsPlace(type)
-        val to = leg.place(toKeys(type))
+        // A rental states where the car is collected on the reservation; its leg is the car.
+        val from = leg.place(fromKeys(type)) ?: node.place(fromKeys(type)) ?: leg.selfAsPlace(type)
+        val to = leg.place(toKeys(type)) ?: node.place(toKeys(type))
         // schema.org hangs times off the leg for a Flight and off the reservation for a stay
         // or a rental, so both nodes are consulted with the same keys.
         val start = leg.time(startKeys(type)) ?: node.time(startKeys(type) + listOf("startDate", "startTime"))
@@ -146,6 +147,9 @@ object SchemaOrg {
         ReservationType.FLIGHT -> leg.obj("airline")?.text("name") ?: leg.obj("airline")?.text("iataCode")
         ReservationType.RAIL, ReservationType.BUS, ReservationType.FERRY ->
             leg.obj("provider")?.text("name") ?: leg.text("trainName") ?: leg.text("busName")
+        // The leg's own name is the car class ("Compact SUV"), which is nobody you rent from.
+        ReservationType.CAR -> leg.obj("rentalCompany")?.text("name") ?: node.obj("provider")?.text("name")
+            ?: leg.text("name")
         else -> leg.text("name") ?: leg.obj("provider")?.text("name")
     } ?: node.obj("provider")?.text("name") ?: node.obj("broker")?.text("name")
 
