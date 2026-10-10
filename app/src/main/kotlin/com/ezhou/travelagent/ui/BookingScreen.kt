@@ -33,7 +33,6 @@ import ledger.Reservation
 import ledger.ReservationType
 import ledger.TripView
 import ledger.UnreadMail
-import ledger.WallTime
 import ledger.displayName
 import ledger.headline
 import ledger.whenLine
@@ -97,7 +96,8 @@ private fun FieldSheet(reservation: Reservation, field: EditableField, act: Act,
     }
     var text by remember { mutableStateOf(reservation.effective().valueOf(field)) }
     val timed = field == EditableField.START || field == EditableField.END
-    val valid = !timed || WallTime.parse(text) != null
+    val read = if (timed) parseTime(text) else null
+    val valid = !timed || read != null
     Sheet(field.label, onDismiss) {
         if (options != null) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.sibling)) {
@@ -118,10 +118,12 @@ private fun FieldSheet(reservation: Reservation, field: EditableField, act: Act,
                 { text = it },
                 mono = timed || field == EditableField.CONFIRMATION,
                 placeholder = if (timed) TIME_HINT else "",
-                error = if (valid) null else "Use $DATE_HINT or $TIME_HINT",
+                error = if (valid) null else TIME_ERROR,
+                reading = read?.spoken(),
             )
             AppButton("Save", Modifier.fillMaxWidth(), ButtonKind.PRIMARY, enabled = valid) {
-                act { Actions.edit(it, id, field, text.trim()) }
+                val value = read?.render() ?: text.trim()
+                act { Actions.edit(it, id, field, value) }
                 onDismiss()
             }
         }
@@ -149,8 +151,11 @@ fun BookingFormSheet(trips: List<TripView>, tripId: String?, prefill: UnreadMail
     var from by remember { mutableStateOf("") }
     var to by remember { mutableStateOf("") }
     var trip by remember { mutableStateOf(tripId) }
-    val startOk = WallTime.parse(start) != null
-    val endOk = end.isBlank() || WallTime.parse(end) != null
+    val begins = parseTime(start)
+    val finishes = parseTime(end)
+    val startOk = begins != null
+    val endOk = end.isBlank() || finishes != null
+    val ordered = begins == null || finishes == null || finishes.value >= begins.value
     val stay = type == ReservationType.LODGING
 
     Sheet("Add booking", onDismiss) {
@@ -180,10 +185,12 @@ fun BookingFormSheet(trips: List<TripView>, tripId: String?, prefill: UnreadMail
         Row(horizontalArrangement = Arrangement.spacedBy(Space.sibling)) {
             Field(if (stay) "Check-in" else "Departs", start, { start = it }, Modifier.weight(1f), mono = true,
                 placeholder = if (stay) DATE_HINT else TIME_HINT,
-                error = if (start.isBlank() || startOk) null else "Use $DATE_HINT")
+                error = if (start.isBlank() || startOk) null else if (stay) DATE_ERROR else TIME_ERROR,
+                reading = begins?.spoken())
             Field(if (stay) "Check-out" else "Arrives", end, { end = it }, Modifier.weight(1f), mono = true,
                 placeholder = if (stay) DATE_HINT else TIME_HINT,
-                error = if (endOk) null else "Use $DATE_HINT")
+                error = if (!endOk) (if (stay) DATE_ERROR else TIME_ERROR) else if (!ordered) "Ends before it starts" else null,
+                reading = finishes?.spoken())
         }
         if (!stay) {
             Row(horizontalArrangement = Arrangement.spacedBy(Space.sibling)) {
@@ -203,13 +210,13 @@ fun BookingFormSheet(trips: List<TripView>, tripId: String?, prefill: UnreadMail
                 }
             }
         }
-        AppButton("Save", Modifier.fillMaxWidth(), ButtonKind.PRIMARY, enabled = title.isNotBlank() && startOk && endOk) {
+        AppButton("Save", Modifier.fillMaxWidth(), ButtonKind.PRIMARY, enabled = title.isNotBlank() && startOk && endOk && ordered) {
             val parsed = ParsedReservation(
                 type = type,
                 bookingStatus = BookingStatus.CONFIRMED,
                 title = title.trim(),
-                start = WallTime.parse(start),
-                end = WallTime.parse(end),
+                start = begins,
+                end = finishes,
                 fromName = from.trim().takeIf { it.isNotEmpty() && !stay },
                 toName = to.trim().takeIf { it.isNotEmpty() && !stay },
                 parseConfidence = ParseConfidence.MANUAL,
@@ -255,4 +262,4 @@ private val ENTERABLE = listOf(
     ReservationType.FLIGHT, ReservationType.RAIL, ReservationType.BUS,
     ReservationType.FERRY, ReservationType.LODGING, ReservationType.CAR,
 )
-private const val TIME_HINT = "2026-11-21T08:00"
+private const val TIME_HINT = "2026-11-21 08:00"

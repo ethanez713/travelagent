@@ -95,29 +95,32 @@ fun TripFormSheet(existing: Trip?, act: Act, onDismiss: () -> Unit) {
     var start by remember { mutableStateOf(existing?.plannedStart?.toString().orEmpty()) }
     var end by remember { mutableStateOf(existing?.plannedEnd?.toString().orEmpty()) }
     var destination by remember { mutableStateOf(existing?.destination.orEmpty()) }
-    val startOk = start.isBlank() || parseDate(start) != null
-    val endOk = end.isBlank() || parseDate(end) != null
+    val from = parseDate(start)
+    val to = parseDate(end)
+    val startOk = start.isBlank() || from != null
+    val endOk = end.isBlank() || to != null
+    val ordered = from == null || to == null || to >= from
     Sheet(if (existing == null) "New trip" else "Edit trip", onDismiss) {
         Field("Name", name, { name = it }, placeholder = "Thanksgiving in Portland")
         Row(horizontalArrangement = Arrangement.spacedBy(Space.sibling)) {
             Field("Start", start, { start = it }, Modifier.weight(1f), mono = true, placeholder = DATE_HINT,
-                error = if (startOk) null else "Use $DATE_HINT")
+                error = if (startOk) null else DATE_ERROR, reading = from?.spoken())
             Field("End", end, { end = it }, Modifier.weight(1f), mono = true, placeholder = DATE_HINT,
-                error = if (endOk) null else "Use $DATE_HINT")
+                error = if (!endOk) DATE_ERROR else if (!ordered) "Ends before it starts" else null, reading = to?.spoken())
         }
         Field("Destination", destination, { destination = it }, placeholder = "Optional")
         AppButton(
             "Save",
             Modifier.fillMaxWidth(),
             ButtonKind.PRIMARY,
-            enabled = name.isNotBlank() && startOk && endOk,
+            enabled = name.isNotBlank() && startOk && endOk && ordered,
         ) {
             val where = destination.trim().takeIf { it.isNotEmpty() }
             act { ledger ->
-                if (existing == null) Actions.createTrip(ledger, name.trim(), parseDate(start), parseDate(end), where)
+                if (existing == null) Actions.createTrip(ledger, name.trim(), from, to, where)
                 else Actions.updateTrip(
                     ledger,
-                    existing.copy(name = name.trim(), plannedStart = parseDate(start), plannedEnd = parseDate(end), destination = where),
+                    existing.copy(name = name.trim(), plannedStart = from, plannedEnd = to, destination = where),
                 )
             }
             onDismiss()

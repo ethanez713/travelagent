@@ -8,11 +8,14 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import ledger.Dashboard
+import ledger.DateText
 import ledger.InboxItem
 import ledger.ItemResult
 import ledger.Ledger
+import ledger.Precision
 import ledger.TripClusterer
 import ledger.TripView
+import ledger.WallTime
 import ledger.headline
 import ledger.oneLine
 import ledger.whenLine
@@ -54,7 +57,17 @@ fun InboxItem.headline(): String = when (this) {
     is InboxItem.Change -> "Change · " + newer.headline()
 }
 
-fun parseDate(text: String): LocalDate? = runCatching { LocalDate.parse(text.trim()) }.getOrNull()
+fun parseDate(text: String): LocalDate? = DateText.date(text, LocalDate.now())
+
+fun parseTime(text: String): WallTime? = DateText.wallTime(text, LocalDate.now())
+
+fun LocalDate.spoken(): String = format(SPOKEN_DAY)
+
+fun WallTime.spoken(): String =
+    if (precision == Precision.DATETIME) value.format(SPOKEN_TIME) else date.spoken()
+
+const val DATE_ERROR = "Not a date. Try 21 Nov 2026 or 11/21/2026"
+const val TIME_ERROR = "Not a date. Try 21 Nov 2026 8:00am"
 
 fun scanStatus(scan: WorkInfo?): String = when (scan?.state) {
     null -> "Not scanned since the app was installed"
@@ -73,6 +86,9 @@ val WorkInfo?.isRunning: Boolean
     get() = this?.state == WorkInfo.State.RUNNING || this?.state == WorkInfo.State.ENQUEUED
 
 private const val SUGGESTED = "suggested:"
+
+private val SPOKEN_DAY: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE d MMM yyyy", Locale.ENGLISH)
+private val SPOKEN_TIME: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE d MMM yyyy HH:mm", Locale.ENGLISH)
 
 private val RECEIVED_DAY: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
 

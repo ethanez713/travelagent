@@ -247,6 +247,8 @@ fun Field(
     mono: Boolean = false,
     placeholder: String = "",
     error: String? = null,
+    /** What the entry was read as; an [error] takes its place. */
+    reading: String? = null,
 ) {
     val shape = RoundedCornerShape(Radius.control)
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.tight)) {
@@ -277,6 +279,7 @@ fun Field(
             },
         )
         if (error != null) Text(error, style = Ink.type.bodySmall, color = Ink.colors.textDanger)
+        else if (reading != null) Text(reading, style = Ink.type.bodySmall, color = Ink.colors.muted)
     }
 }
 
