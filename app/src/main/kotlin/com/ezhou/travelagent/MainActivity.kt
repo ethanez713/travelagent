@@ -66,18 +66,19 @@ private fun Shell(service: AuthorizationService, store: TokenStore, clientId: St
 
     fun ready(email: String): Ui = Ui.Ready(email, LedgerRepository.get(context))
 
-    LaunchedEffect(Unit) {
-        ui = try {
-            store.load()?.let { ready(it.email) } ?: Ui.Disconnected
-        } catch (failure: Exception) {
-            Ui.Failed(failure.message ?: failure.javaClass.simpleName)
-        }
+    suspend fun restore(): Ui = try {
+        store.load()?.let { ready(it.email) } ?: Ui.Disconnected
+    } catch (failure: Exception) {
+        Ui.Failed(failure.message ?: failure.javaClass.simpleName)
     }
+
+    LaunchedEffect(Unit) { ui = restore() }
 
     val authLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val data = result.data
         if (data == null) {
-            ui = Ui.Failed("consent was cancelled")
+            // Backing out of a reconnect leaves the account that was already connected in place.
+            if (ui !is Ui.Ready) ui = Ui.Failed("consent was cancelled")
             return@rememberLauncherForActivityResult
         }
         scope.launch {
@@ -118,7 +119,7 @@ private fun Shell(service: AuthorizationService, store: TokenStore, clientId: St
                 }
                 is Ui.Failed -> {
                     Text(state.message, style = Ink.type.body, color = Ink.colors.textDanger)
-                    AppButton("Try again", Modifier.fillMaxWidth()) { ui = Ui.Disconnected }
+                    AppButton("Try again", Modifier.fillMaxWidth()) { scope.launch { ui = restore() } }
                 }
                 is Ui.Ready -> Unit
             }
