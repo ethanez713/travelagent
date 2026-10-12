@@ -84,6 +84,28 @@ class PlaceDirectory(val places: List<Place>) {
          */
         val airports: PlaceDirectory by lazy { PlaceDirectory(readAirports()) }
 
+        private const val ALIASES = "/places/city-aliases.csv"
+
+        /** Once per process: every city comparison would otherwise re-read the asset. */
+        val cityAliases: Map<String, String> by lazy { readCityAliases() }
+
+        private fun readCityAliases(): Map<String, String> {
+            val stream = PlaceDirectory::class.java.getResourceAsStream(ALIASES)
+                ?: error("$ALIASES is missing — regenerate it with tools/places")
+            return stream.bufferedReader().useLines { lines ->
+                lines.drop(1).mapNotNull(::cityAlias).toMap()
+            }
+        }
+
+        private fun cityAlias(line: String): Pair<String, String>? {
+            val fields = csv(line)
+            if (fields.size < 2) return null
+            val alias = fields[0].trim()
+            val city = fields[1].trim()
+            if (alias.isEmpty() || city.isEmpty()) return null
+            return alias to city
+        }
+
         private fun readAirports(): List<Place> {
             val stream = PlaceDirectory::class.java.getResourceAsStream(ASSET)
                 ?: error("$ASSET is missing — regenerate it with tools/places")

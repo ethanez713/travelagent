@@ -58,6 +58,16 @@ class PlaceDirectoryTest {
     }
 
     @Test
+    fun `the built-in city spellings load as one table of more than a hundred`() {
+        val aliases = PlaceDirectory.cityAliases
+        assertTrue(aliases.size > 100, "${aliases.size} spellings")
+        assertEquals("lisbon", aliases["lisboa"])
+        assertEquals("rome", aliases["roma"])
+        assertEquals("munich", aliases["munchen"])
+        assertEquals("florence", aliases["firenze"])
+    }
+
+    @Test
     fun `every shipped row carries a zone, because an empty one would be silently wrong`() {
         assertTrue(airports.places.size > 9_000, "${airports.places.size} airports")
         assertTrue(airports.places.all { !it.timezone.isNullOrBlank() })

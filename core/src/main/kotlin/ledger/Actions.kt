@@ -182,6 +182,9 @@ object Actions {
     fun setRegions(ledger: Ledger, regions: List<Region>): Ledger =
         ledger.copy(settings = ledger.settings.copy(regions = regions))
 
+    fun setPlaceAliases(ledger: Ledger, placeAliases: List<PlaceAlias>): Ledger =
+        ledger.copy(settings = ledger.settings.copy(placeAliases = placeAliases))
+
     fun setExportSheetId(ledger: Ledger, spreadsheetId: String): Ledger =
         ledger.copy(settings = ledger.settings.copy(exportSheetId = spreadsheetId))
 }

@@ -54,6 +54,7 @@ data class UnreadMail(
 data class Settings(
     val homePlaces: List<String> = emptyList(),
     val regions: List<Region> = emptyList(),
+    val placeAliases: List<PlaceAlias> = emptyList(),
     /** Id of the spreadsheet the app created for export, or null before the first one. */
     val exportSheetId: String? = null,
 )
@@ -61,6 +62,10 @@ data class Settings(
 /** Places you move between without booking anything — codes or city names. */
 @Serializable
 data class Region(val name: String, val places: List<String>)
+
+/** Another spelling of a city: the name as written, and the city it is. */
+@Serializable
+data class PlaceAlias(val name: String, val city: String)
 
 /** Reservations the latest absorb minted, and unreadable mail it added. An absorb that added nothing still records [at]. */
 @Serializable

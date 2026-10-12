@@ -7,8 +7,29 @@ import java.util.Locale
  * A metro code resolves to its metro rather than the airport table's municipality, because
  * Dulles and Baltimore are not "not Washington".
  */
-class Cities(val places: PlaceDirectory, home: List<String>, regions: List<Region> = emptyList()) {
+class Cities(
+    val places: PlaceDirectory,
+    home: List<String>,
+    regions: List<Region> = emptyList(),
+    placeAliases: List<PlaceAlias> = emptyList(),
+) {
     val home: List<String> = home.map { it.trim() }.filter { it.isNotEmpty() }
+
+    /**
+     * Built-in spellings, then the user's, so a user's spelling of the same name wins.
+     * Above [regionOf]: that map's initialiser calls [placeCity], which reads this.
+     */
+    private val aliasOf: Map<String, String> = buildMap {
+        putAll(PlaceDirectory.cityAliases)
+        for (alias in placeAliases) {
+            val key = spelling(alias.name) ?: continue
+            val city = spelling(alias.city) ?: continue
+            put(key, city)
+        }
+    }
+
+    private val knownSpellings: Set<String> =
+        places.cityNames.mapNotNull(::spelling).toSet() + aliasOf.keys + aliasOf.values
 
     private val regionOf: Map<String, String> = regions.flatMap { region ->
         region.places.mapNotNull(::placeCity).map { it to region.name.trim().lowercase(Locale.ROOT) }
@@ -63,36 +84,39 @@ class Cities(val places: PlaceDirectory, home: List<String>, regions: List<Regio
         return null
     }
 
-    private fun normalize(raw: String): String? {
-        val withoutParen = raw.replace(PAREN_BLOCK, " ")
-        val comma = withoutParen.indexOf(',')
-        val dash = withoutParen.indexOf(" - ")
+    private fun normalize(raw: String): String? = spelling(raw)?.let(::leadingCity)
+
+    private fun spelling(raw: String): String? {
+        val stripped = raw.replace(PARENTHETICAL, " ")
+        val comma = stripped.indexOf(',')
+        val dash = stripped.indexOf(" - ")
         val cut = listOf(comma, dash).filter { it >= 0 }.minOrNull()
-        val head = if (cut == null) withoutParen else withoutParen.substring(0, cut)
+        val head = if (cut == null) stripped else stripped.substring(0, cut)
         val collapsed = unaccented(head.lowercase(Locale.ROOT)).replace(WHITESPACE, " ").trim()
-        return collapsed.takeIf { it.isNotEmpty() }?.let(::leadingCity)
+        return collapsed.takeIf { it.isNotEmpty() }
     }
 
     /**
      * `washington dc` and `porto campanha` name a city and then say more. A metro is taken
      * first, because the airport table also lists `Washington DC` as a city of its own; after
-     * that the longest run of leading words that is a city wins, so `san jose del cabo` is not
-     * San Jose. A name that opens with no city stays as written.
+     * that the longest run of leading words that is a city, or another spelling of one, wins,
+     * so `san jose del cabo` is not San Jose. A name that opens with neither stays as written.
      */
     private fun leadingCity(text: String): String {
         METRO_CITIES.firstOrNull { text == it || text.startsWith("$it ") }?.let { return it }
         val words = text.split(' ')
         for (count in words.size downTo 1) {
             val head = words.take(count).joinToString(" ")
-            if (head.length >= SHORTEST_CITY && head in places.cityNames) return head
+            if (head.length >= SHORTEST_CITY && head in knownSpellings) return aliasOf[head] ?: head
         }
-        return text
+        return aliasOf[text] ?: text
     }
-
 
     companion object {
         private val PAREN = Regex("""\(([A-Za-z]{3})\)""")
-        private val PAREN_BLOCK = Regex("""\s*\([A-Za-z]{3}\)\s*""")
+
+        /** An administrative note (`FI`, `Cologne`), not part of the city. */
+        private val PARENTHETICAL = Regex("""\s*\([^)]*\)\s*""")
         private val WHITESPACE = Regex("""\s+""")
 
         /** Below this a leading word is as likely a particle (`po`, `la`) as a city. */

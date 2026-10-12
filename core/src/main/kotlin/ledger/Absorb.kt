@@ -32,7 +32,12 @@ object Absorb {
                 unreadKeys = unread.map { it.messageKey }.filter { it !in seen },
             ),
         )
-        val cities = Cities(PlaceDirectory.airports, ledger.settings.homePlaces, ledger.settings.regions)
+        val cities = Cities(
+            PlaceDirectory.airports,
+            ledger.settings.homePlaces,
+            ledger.settings.regions,
+            ledger.settings.placeAliases,
+        )
         return fileThePast(updated, today, cities)
     }
 

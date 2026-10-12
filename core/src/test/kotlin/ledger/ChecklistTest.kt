@@ -129,6 +129,27 @@ class ChecklistTest {
     }
 
     @Test
+    fun `a rail leg from Lisboa Santa Apolonia after a flight into LIS is a done connection`() {
+        val into = booked("Chicago O'Hare (ORD)", "LIS", "2026-06-01T08:00", "1", "IN")
+        val onward = reservation(
+            flight(
+                from = "Lisboa Santa Apolonia",
+                to = "Porto Campanha",
+                departure = "2026-06-02T09:00",
+                number = "2",
+                confirmation = "RAIL",
+            ).copy(type = ReservationType.RAIL, provider = "CP", title = "CP 2"),
+            messageId = "RAIL",
+        )
+        val connections = Checklist.evaluate(
+            trip(name = "Portugal", start = null, end = null),
+            listOf(into, onward),
+            cities,
+        ).item(ChecklistItem.CONNECTIONS)
+        assertEquals(ItemResult.State.DONE, connections.state)
+    }
+
+    @Test
     fun `a train into home is the return and not the outbound`() {
         val rail = reservation(
             ParsedReservation(

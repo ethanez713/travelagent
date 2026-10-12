@@ -45,6 +45,24 @@ class DateTextTest {
     }
 
     @Test
+    fun `picking a day rewrites the date and keeps a time already typed`() {
+        val picked = LocalDate.parse("2027-06-01")
+        assertEquals("6/1/27 8:00am", DateText.keepingTime("3/12/27 8:00am", picked))
+        assertEquals("6/1/27 12:15 am", DateText.keepingTime("Mar 19 at 12:15 am", picked))
+        assertEquals("6/1/27 09:30", DateText.keepingTime("2027-03-19T09:30", picked))
+        assertEquals("6/1/27 18:05", DateText.keepingTime("19 Mar 2027, 18:05", picked))
+        assertEquals("6/1/27 9pm", DateText.keepingTime("9pm", picked))
+    }
+
+    @Test
+    fun `picking a day on text with no time writes just the date`() {
+        val picked = LocalDate.parse("2027-03-12")
+        assertEquals("3/12/27", DateText.keepingTime("Mar 12", picked))
+        assertEquals("3/12/27", DateText.keepingTime("", picked))
+        assertEquals("3/12/27", DateText.keepingTime("banana", picked))
+    }
+
+    @Test
     fun `a date alone stays a date, and the day of the month is never taken for an hour`() {
         assertEquals("2027-03-12", time("Mar 12"))
         assertEquals("2027-03-12", time("12 Mar 2027"))

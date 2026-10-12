@@ -145,6 +145,7 @@ fun TripFormSheet(existing: Trip?, act: Act, onDismiss: () -> Unit) {
     var start by remember { mutableStateOf(existing?.plannedStart?.usDate().orEmpty()) }
     var end by remember { mutableStateOf(existing?.plannedEnd?.usDate().orEmpty()) }
     var destination by remember { mutableStateOf(existing?.destination.orEmpty()) }
+    var picking by remember { mutableStateOf<TripDate?>(null) }
     val from = parseDate(start)
     val to = parseDate(end)
     val startOk = start.isBlank() || from != null
@@ -153,10 +154,16 @@ fun TripFormSheet(existing: Trip?, act: Act, onDismiss: () -> Unit) {
     Sheet(if (existing == null) "New trip" else "Edit trip", onDismiss) {
         Field("Name", name, { name = it }, placeholder = "Thanksgiving in Portland")
         Row(horizontalArrangement = Arrangement.spacedBy(Space.sibling)) {
-            Field("Start", start, { start = it }, Modifier.weight(1f), mono = true, placeholder = DATE_HINT,
-                error = if (startOk) null else DATE_ERROR, reading = from?.spoken())
-            Field("End", end, { end = it }, Modifier.weight(1f), mono = true, placeholder = DATE_HINT,
-                error = if (!endOk) DATE_ERROR else if (!ordered) "Ends before it starts" else null, reading = to?.spoken())
+            Field(
+                "Start", start, { start = it }, Modifier.weight(1f), mono = true, placeholder = DATE_HINT,
+                error = if (startOk) null else DATE_ERROR, reading = from?.spoken(),
+                trailing = { DateButton { picking = TripDate.START } },
+            )
+            Field(
+                "End", end, { end = it }, Modifier.weight(1f), mono = true, placeholder = DATE_HINT,
+                error = if (!endOk) DATE_ERROR else if (!ordered) "Ends before it starts" else null, reading = to?.spoken(),
+                trailing = { DateButton { picking = TripDate.END } },
+            )
         }
         Field("Destination", destination, { destination = it }, placeholder = "Optional")
         AppButton(
@@ -176,7 +183,16 @@ fun TripFormSheet(existing: Trip?, act: Act, onDismiss: () -> Unit) {
             onDismiss()
         }
     }
+    picking?.let { target ->
+        val current = if (target == TripDate.START) start else end
+        DateSheet(typedDate(current), onDismiss = { picking = null }) { day ->
+            val written = day.usDate()
+            if (target == TripDate.START) start = written else end = written
+        }
+    }
 }
+
+private enum class TripDate { START, END }
 
 /** The bookings waiting to join a stored trip. */
 @Composable

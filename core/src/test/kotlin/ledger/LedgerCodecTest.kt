@@ -76,6 +76,25 @@ class LedgerCodecTest {
     }
 
     @Test
+    fun `a ledger saved before place aliases still loads`() {
+        val saved = Ledger(settings = Settings(
+            homePlaces = listOf("ORD"),
+            placeAliases = listOf(PlaceAlias("Lisboa", "Lisbon")),
+        ))
+        assertEquals(
+            listOf(PlaceAlias("Lisboa", "Lisbon")),
+            LedgerCodec.decode(LedgerCodec.encode(saved)).settings.placeAliases,
+        )
+
+        val without = LedgerCodec.encode(Ledger(settings = Settings(homePlaces = listOf("ORD"))))
+            .replace(Regex(""",\s*"placeAliases"\s*:\s*\[\s*]"""), "")
+        assertFalse(without.contains("placeAliases"))
+        val decoded = LedgerCodec.decode(without)
+        assertEquals(emptyList(), decoded.settings.placeAliases)
+        assertEquals(listOf("ORD"), decoded.settings.homePlaces)
+    }
+
+    @Test
     fun `unread mail saved before the flagged field still loads`() {
         val mail = UnreadMail(
             messageKey = "a@example.com|m1",

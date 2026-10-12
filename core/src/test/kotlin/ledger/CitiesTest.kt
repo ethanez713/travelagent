@@ -36,9 +36,62 @@ class CitiesTest {
     }
 
     @Test
-    fun `the longest leading city wins, and a name that opens with none stays as written`() {
+    fun `the longest leading city wins, and another spelling of a city is a leading name`() {
         assertEquals("san jose del cabo", cities.cityOf("San Jose del Cabo"))
-        assertEquals("lisboa santa apolonia", cities.cityOf("Lisboa Santa Apolonia"))
+        assertEquals("lisbon", cities.cityOf("Lisboa Santa Apolonia"))
+    }
+
+    @Test
+    fun `Firenze, Florence, FLR and a station name are one city`() {
+        val city = cities.cityOf("FLR")
+        assertEquals("florence", city)
+        assertEquals(city, cities.cityOf("Firenze"))
+        assertEquals(city, cities.cityOf("Florence"))
+        assertEquals(city, cities.cityOf("Firenze S.M.N."))
+        assertEquals(city, cities.cityOf("Florence Airport, Peretola"))
+    }
+
+    @Test
+    fun `a parenthetical on a table city is not part of the name`() {
+        assertEquals("cologne", cities.cityOf("CGN"))
+        assertEquals("cologne", cities.cityOf("Köln"))
+        assertEquals("cologne", cities.cityOf("Köln (Cologne)"))
+        assertEquals("cologne", cities.cityOf("Cologne"))
+        assertEquals("venice", cities.cityOf("VCE"))
+        assertEquals("venice", cities.cityOf("Venezia"))
+    }
+
+    @Test
+    fun `a name you add overrides the built-in spelling of that name`() {
+        val custom = Cities(
+            PlaceDirectory.airports,
+            emptyList(),
+            placeAliases = listOf(PlaceAlias("München", "Bavaria")),
+        )
+        assertEquals("bavaria", custom.cityOf("München"))
+        assertEquals("bavaria", custom.cityOf("Munchen"))
+        assertEquals("munich", cities.cityOf("München"))
+        assertEquals("munich", cities.cityOf("MUC"))
+    }
+
+    @Test
+    fun `a home entry given by another spelling is that city`() {
+        val roma = Cities(PlaceDirectory.airports, listOf("Roma"))
+        assertTrue(roma.isHome("FCO"))
+        assertTrue(roma.isHome("Rome"))
+        assertTrue(roma.isHome("Roma"))
+    }
+
+    @Test
+    fun `a region member given by another spelling is the region`() {
+        val italy = Cities(
+            PlaceDirectory.airports,
+            emptyList(),
+            listOf(Region("Italy", listOf("Roma", "Firenze"))),
+        )
+        assertEquals("italy", italy.cityOf("FCO"))
+        assertEquals("italy", italy.cityOf("FLR"))
+        assertEquals("italy", italy.cityOf("Florence"))
     }
 
     @Test

@@ -25,6 +25,8 @@ import com.ezhou.travelagent.TripExport
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import ledger.Actions
+import ledger.PlaceAlias
+import ledger.PlaceDirectory
 import ledger.Region
 import ledger.ScanNews
 import ledger.Settings
@@ -47,8 +49,9 @@ fun SettingsScreen(
     var exportResult by remember { mutableStateOf<String?>(null) }
     var exportFailed by remember { mutableStateOf(false) }
     var home by remember(settings.homePlaces) { mutableStateOf(settings.homePlaces.joinToString(", ")) }
-    // -1 is a region not yet in the list.
+    // -1 is a row not yet in the list.
     var editing by remember { mutableStateOf<Int?>(null) }
+    var editingAlias by remember { mutableStateOf<Int?>(null) }
 
     Column(Modifier.fillMaxSize()) {
         TopBar("Settings", onBack)
@@ -89,6 +92,28 @@ fun SettingsScreen(
                     leading = { Glyph(R.drawable.ic_plus, Ink.colors.textAccent) },
                     titleColor = Ink.colors.textAccent,
                     onClick = { editing = NEW_REGION },
+                )
+            }
+
+            Eyebrow("Other names for places", settings.placeAliases.size)
+            PaperCard {
+                Text(
+                    "A city's other spellings. ${PlaceDirectory.cityAliases.size} are built in.",
+                    style = Ink.type.bodySmall,
+                    color = Ink.colors.muted,
+                )
+                settings.placeAliases.forEachIndexed { index, alias ->
+                    ListRow(
+                        title = "${alias.name} → ${alias.city}",
+                        trailing = { Chevron() },
+                        onClick = { editingAlias = index },
+                    )
+                }
+                ListRow(
+                    title = "Add a name",
+                    leading = { Glyph(R.drawable.ic_plus, Ink.colors.textAccent) },
+                    titleColor = Ink.colors.textAccent,
+                    onClick = { editingAlias = NEW_ALIAS },
                 )
             }
 
@@ -176,6 +201,18 @@ fun SettingsScreen(
             onRemove = { act { Actions.setRegions(it, settings.regions.filterIndexed { i, _ -> i != index }) } },
         ) { editing = null }
     }
+
+    editingAlias?.let { index ->
+        AliasSheet(
+            existing = settings.placeAliases.getOrNull(index),
+            onSave = { alias ->
+                val next = if (index == NEW_ALIAS) settings.placeAliases + alias
+                else settings.placeAliases.mapIndexed { i, old -> if (i == index) alias else old }
+                act { Actions.setPlaceAliases(it, next) }
+            },
+            onRemove = { act { Actions.setPlaceAliases(it, settings.placeAliases.filterIndexed { i, _ -> i != index }) } },
+        ) { editingAlias = null }
+    }
 }
 
 @Composable
@@ -203,4 +240,30 @@ private fun RegionSheet(existing: Region?, onSave: (Region) -> Unit, onRemove: (
     }
 }
 
+@Composable
+private fun AliasSheet(existing: PlaceAlias?, onSave: (PlaceAlias) -> Unit, onRemove: () -> Unit, onDismiss: () -> Unit) {
+    var name by remember { mutableStateOf(existing?.name.orEmpty()) }
+    var city by remember { mutableStateOf(existing?.city.orEmpty()) }
+    Sheet(if (existing == null) "Add a name" else "Edit name", onDismiss) {
+        Field("Name as written", name, { name = it }, placeholder = "Lisboa Oriente")
+        Field("City it is", city, { city = it }, placeholder = "Lisbon")
+        AppButton(
+            "Save",
+            Modifier.fillMaxWidth(),
+            ButtonKind.PRIMARY,
+            enabled = name.isNotBlank() && city.isNotBlank(),
+        ) {
+            onSave(PlaceAlias(name.trim(), city.trim()))
+            onDismiss()
+        }
+        if (existing != null) {
+            AppButton("Remove", Modifier.fillMaxWidth()) {
+                onRemove()
+                onDismiss()
+            }
+        }
+    }
+}
+
 private const val NEW_REGION = -1
+private const val NEW_ALIAS = -1

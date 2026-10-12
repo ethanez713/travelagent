@@ -22,10 +22,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -48,6 +51,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ezhou.travelagent.R
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
 import java.util.Locale
 import ledger.ItemResult
 import ledger.ReservationType
@@ -254,6 +260,7 @@ fun Field(
     error: String? = null,
     /** What the entry was read as; an [error] takes its place. */
     reading: String? = null,
+    trailing: (@Composable () -> Unit)? = null,
 ) {
     val shape = RoundedCornerShape(Radius.control)
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.tight)) {
@@ -269,17 +276,26 @@ fun Field(
             ),
             modifier = Modifier.fillMaxWidth(),
             decorationBox = { inner ->
-                Box(
+                Row(
                     Modifier.fillMaxWidth().heightIn(min = Space.touch)
                         .background(Ink.colors.card, shape)
                         .border(1.dp, if (error == null) Ink.colors.borderStrong else Ink.colors.danger, shape)
-                        .padding(horizontal = 10.dp),
-                    contentAlignment = Alignment.CenterStart,
+                        .padding(start = 10.dp, end = if (trailing == null) 10.dp else 0.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (value.isEmpty()) {
-                        Text(placeholder, style = if (mono) Ink.type.mono else Ink.type.body, color = Ink.colors.faint, maxLines = 1)
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                        if (value.isEmpty()) {
+                            Text(
+                                placeholder,
+                                style = if (mono) Ink.type.mono else Ink.type.body,
+                                color = Ink.colors.faint,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        inner()
                     }
-                    inner()
+                    if (trailing != null) trailing()
                 }
             },
         )
@@ -287,6 +303,73 @@ fun Field(
         else if (reading != null) Text(reading, style = Ink.type.bodySmall, color = Ink.colors.muted)
     }
 }
+
+@Composable
+fun DateButton(onClick: () -> Unit) {
+    IconAction(R.drawable.ic_calendar, "Choose date", onClick = onClick)
+}
+
+/**
+ * The picker's millis are UTC midnights. A device zone west of Greenwich would otherwise
+ * store the previous day.
+ */
+private fun LocalDate.toPickerMillis(): Long = atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+
+private fun pickerDate(millis: Long): LocalDate = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate()
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DateSheet(initial: LocalDate, onDismiss: () -> Unit, onPick: (LocalDate) -> Unit) {
+    val state = rememberDatePickerState(initialSelectedDateMillis = initial.toPickerMillis())
+    Sheet("Date", onDismiss) {
+        DatePicker(
+            state = state,
+            modifier = Modifier.fillMaxWidth().height(512.dp),
+            colors = datePickerColors(),
+            title = null,
+            headline = null,
+            showModeToggle = false,
+        )
+        AppButton(
+            "Done",
+            Modifier.fillMaxWidth(),
+            ButtonKind.PRIMARY,
+            enabled = state.selectedDateMillis != null,
+        ) {
+            state.selectedDateMillis?.let { onPick(pickerDate(it)) }
+            onDismiss()
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun datePickerColors() = DatePickerDefaults.colors(
+    containerColor = Ink.colors.raised,
+    titleContentColor = Ink.colors.muted,
+    headlineContentColor = Ink.colors.heading,
+    weekdayContentColor = Ink.colors.muted,
+    subheadContentColor = Ink.colors.body,
+    navigationContentColor = Ink.colors.heading,
+    yearContentColor = Ink.colors.body,
+    disabledYearContentColor = Ink.colors.faint,
+    currentYearContentColor = Ink.colors.textAccent,
+    selectedYearContentColor = Ink.colors.onAccent,
+    disabledSelectedYearContentColor = Ink.colors.onAccent.copy(alpha = 0.45f),
+    selectedYearContainerColor = Ink.colors.accent,
+    disabledSelectedYearContainerColor = Ink.colors.accent.copy(alpha = 0.45f),
+    dayContentColor = Ink.colors.heading,
+    disabledDayContentColor = Ink.colors.faint,
+    selectedDayContentColor = Ink.colors.onAccent,
+    disabledSelectedDayContentColor = Ink.colors.onAccent.copy(alpha = 0.45f),
+    selectedDayContainerColor = Ink.colors.accent,
+    disabledSelectedDayContainerColor = Ink.colors.accent.copy(alpha = 0.45f),
+    todayContentColor = Ink.colors.textAccent,
+    todayDateBorderColor = Ink.colors.accent,
+    dayInSelectionRangeContentColor = Ink.colors.heading,
+    dayInSelectionRangeContainerColor = Ink.colors.tintSoft,
+    dividerColor = Ink.colors.borderSubtle,
+)
 
 /** A bottom sheet sized to what it carries. Phone surfaces raise this, never a dialog. */
 @OptIn(ExperimentalMaterial3Api::class)

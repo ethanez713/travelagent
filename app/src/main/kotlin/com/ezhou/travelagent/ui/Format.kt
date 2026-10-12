@@ -63,6 +63,9 @@ fun parseDate(text: String): LocalDate? = DateText.date(text, LocalDate.now())
 
 fun parseTime(text: String): WallTime? = DateText.wallTime(text, LocalDate.now())
 
+/** The date a field already holds, or today when it does not parse. */
+fun typedDate(text: String): LocalDate = parseTime(text)?.date ?: parseDate(text) ?: LocalDate.now()
+
 fun LocalDate.spoken(): String = "${format(WEEKDAY)} ${usDate()}"
 
 fun WallTime.spoken(): String =
