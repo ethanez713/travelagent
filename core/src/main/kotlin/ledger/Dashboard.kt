@@ -33,6 +33,9 @@ sealed class InboxItem {
     ) : InboxItem()
 }
 
+/** A reservation the latest scan added, and where it stands in the ledger now. */
+data class NewsBooking(val reservation: Reservation, val where: String)
+
 data class Dashboard(
     val upcoming: List<TripView>,
     val past: List<TripView>,
@@ -40,6 +43,10 @@ data class Dashboard(
     /** The inbox items no upcoming trip shows as its own. */
     val toSort: List<InboxItem>,
     val unread: List<UnreadMail>,
+    /** New reservations from [Ledger.lastScan] that are still in the ledger, in that order. */
+    val news: List<NewsBooking> = emptyList(),
+    /** Unreadable mail [Ledger.lastScan] added. */
+    val newsUnread: List<String> = emptyList(),
 ) {
     val unreadCount: Int get() = unread.size
 
@@ -81,13 +88,17 @@ data class Dashboard(
             val (past, upcoming) = (real + suggestedViews)
                 .map { it.copy(pending = pendingOf[it.trip.id].orEmpty()) }
                 .partition { isPast(it, cutoff) }
-            val upcomingIds = upcoming.map { it.trip.id }.toSet()
+            val upcomingSorted = upcoming.sortedWith(compareBy<TripView, LocalDate?>(nullsLast()) { it.start }.thenBy { it.trip.id })
+            val pastSorted = past.sortedWith(compareByDescending<TripView, LocalDate?>(nullsLast()) { it.end }.thenByDescending { it.start })
+            val upcomingIds = upcomingSorted.map { it.trip.id }.toSet()
             val changes = changes(ledger, today)
             val ignored = ledger.ignoredSenders
+            val byId = ledger.reservations.associateBy { it.reservationId }
+            val views = upcomingSorted + pastSorted
             // A loose booking is never clustered, so hiding it once it is over would leave it nowhere.
             return Dashboard(
-                upcoming = upcoming.sortedWith(compareBy<TripView, LocalDate?>(nullsLast()) { it.start }.thenBy { it.trip.id }),
-                past = past.sortedWith(compareByDescending<TripView, LocalDate?>(nullsLast()) { it.end }.thenByDescending { it.start }),
+                upcoming = upcomingSorted,
+                past = pastSorted,
                 inbox = files + changes,
                 toSort = changes + files.filter { file ->
                     file.proposed?.id !in upcomingIds && (file.reservation.loose || !file.reservation.isOver(today))
@@ -102,7 +113,44 @@ data class Dashboard(
                     .sortedWith(
                         compareByDescending<UnreadMail> { it.flagged }.thenByDescending { it.receivedAt },
                     ),
+                news = ledger.lastScan?.reservationIds.orEmpty().distinct().mapNotNull { byId[it] }.map { reservation ->
+                    NewsBooking(reservation, whereNews(reservation, ledger, files, views, upcomingIds))
+                },
+                newsUnread = ledger.lastScan?.unreadKeys.orEmpty(),
             )
+        }
+
+        private fun whereNews(
+            reservation: Reservation,
+            ledger: Ledger,
+            files: List<InboxItem.File>,
+            views: List<TripView>,
+            upcomingIds: Set<String>,
+        ): String = when {
+            reservation.filing == Filing.NOT_MINE -> "not mine"
+            reservation.effective().bookingStatus == BookingStatus.CANCELLED -> "cancelled"
+            reservation.filing == Filing.FILED -> {
+                val name = ledger.trips.find { it.id == reservation.tripId }?.displayName
+                if (name == null) "to sort" else "on trip $name"
+            }
+            reservation.filing == Filing.BACKGROUND -> {
+                val hosts = views.filter { view ->
+                    view.background.any { it.reservationId == reservation.reservationId }
+                }
+                val host = hosts.firstOrNull { !it.suggested } ?: hosts.firstOrNull()
+                if (host == null) "on no trip" else "during trip ${host.trip.displayName}"
+            }
+            else -> {
+                val file = files.find { it.reservation.reservationId == reservation.reservationId }
+                val proposed = file?.proposed
+                when {
+                    file != null && proposed != null && file.proposedIsSuggested ->
+                        "in a suggested trip ${proposed.displayName}"
+                    file != null && proposed != null && proposed.id in upcomingIds ->
+                        "waiting to be added to trip ${proposed.displayName}"
+                    else -> "to sort"
+                }
+            }
         }
 
         private fun isPast(view: TripView, cutoff: LocalDate): Boolean {

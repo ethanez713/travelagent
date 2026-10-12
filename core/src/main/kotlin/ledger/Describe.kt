@@ -155,6 +155,19 @@ val ItemResult.because: String?
         ItemResult.State.MISSING, ItemResult.State.UNKNOWN -> null
     }
 
+/** What a partial mark already settled, in the app's dates. */
+fun settledLine(item: ChecklistItem, mark: Mark): String {
+    val kind = if (mark.kind == Mark.Kind.NOT_NEEDED) "not needed" else "handled"
+    val covered = when (item) {
+        ChecklistItem.BEDS -> mark.covers.mapNotNull { text -> runCatching { LocalDate.parse(text) }.getOrNull() }
+            .takeIf { it.isNotEmpty() }
+            ?.let { nightRanges(it) }
+        ChecklistItem.CONNECTIONS -> mark.covers.takeIf { it.isNotEmpty() }?.joinToString("; ")
+        else -> null
+    }
+    return listOfNotNull(kind, mark.note?.takeIf { it.isNotBlank() }, covered).joinToString(" · ")
+}
+
 val ItemResult.State.word: String
     get() = when (this) {
         ItemResult.State.DONE -> "done"

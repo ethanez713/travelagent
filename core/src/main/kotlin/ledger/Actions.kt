@@ -96,6 +96,11 @@ object Actions {
     fun keepApart(ledger: Ledger, a: String, b: String): Ledger =
         ledger.copy(keptApart = ledger.keptApart + keptApartKey(a, b))
 
+    fun clearScanNews(ledger: Ledger): Ledger {
+        val news = ledger.lastScan ?: return ledger
+        return ledger.copy(lastScan = news.copy(reservationIds = emptyList(), unreadKeys = emptyList()))
+    }
+
     fun mark(ledger: Ledger, tripId: String, item: ChecklistItem, mark: Mark?): Ledger =
         ledger.copy(trips = ledger.trips.map { trip ->
             if (trip.id != tripId) trip

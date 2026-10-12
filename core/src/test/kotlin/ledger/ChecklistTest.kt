@@ -236,6 +236,53 @@ class ChecklistTest {
         )
     }
 
+    @Test
+    fun `a mark on beds settles the nights it names and leaves a night that goes missing later`() {
+        val planned = trip(name = "Idea", start = "2026-11-21", end = "2026-11-24")
+        fun beds(covers: List<String>) = Checklist.evaluate(
+            planned.copy(marks = mapOf(ChecklistItem.BEDS to Mark(Mark.Kind.HANDLED, "with a friend", covers))),
+            emptyList(),
+            cities,
+        ).item(ChecklistItem.BEDS)
+
+        val partly = beds(listOf("2026-11-21", "2026-11-22"))
+        assertEquals(ItemResult.State.MISSING, partly.state)
+        assertEquals(listOf(LocalDate.parse("2026-11-23")), partly.nights)
+
+        val wholly = beds(listOf("2026-11-21", "2026-11-22", "2026-11-23"))
+        assertEquals(ItemResult.State.HANDLED, wholly.state)
+        assertEquals("with a friend", wholly.detail)
+    }
+
+    @Test
+    fun `a mark that names nothing settles the whole item whatever is missing`() {
+        val planned = trip(name = "Idea", start = "2026-11-21", end = "2026-11-24")
+            .copy(marks = mapOf(ChecklistItem.BEDS to Mark(Mark.Kind.NOT_NEEDED)))
+
+        assertEquals(ItemResult.State.NOT_NEEDED, Checklist.evaluate(planned, emptyList(), cities).item(ChecklistItem.BEDS).state)
+    }
+
+    @Test
+    fun `a mark on connections settles the break it names and not another`() {
+        val out = booked("Chicago O'Hare (ORD)", "Buenos Aires (EZE)", "2026-03-05T08:00", "1", "A1")
+        val back = booked("Cancun (CUN)", "Chicago O'Hare (ORD)", "2026-03-09T08:00", "2", "A2")
+        val open = Checklist.evaluate(trip(), listOf(out, back), cities).item(ChecklistItem.CONNECTIONS)
+        fun marked(covers: List<String>) = Checklist.evaluate(
+            trip().copy(marks = mapOf(ChecklistItem.CONNECTIONS to Mark(Mark.Kind.NOT_NEEDED, covers = covers))),
+            listOf(out, back),
+            cities,
+        ).item(ChecklistItem.CONNECTIONS)
+
+        assertEquals(1, open.gaps.size)
+        assertEquals(ItemResult.State.NOT_NEEDED, marked(open.gaps).state)
+        assertEquals(ItemResult.State.MISSING, marked(listOf("arrive PDX, leave from ORD")).state)
+        assertEquals(open.gaps, marked(listOf("arrive PDX, leave from ORD")).gaps)
+        assertEquals(
+            listOf("x") + open.gaps,
+            coversFor(ChecklistItem.CONNECTIONS, open, Mark(Mark.Kind.HANDLED, covers = listOf("x"))),
+        )
+    }
+
     private fun booked(
         from: String,
         to: String,

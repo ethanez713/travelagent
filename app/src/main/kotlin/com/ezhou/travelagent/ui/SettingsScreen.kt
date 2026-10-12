@@ -26,6 +26,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import ledger.Actions
 import ledger.Region
+import ledger.ScanNews
 import ledger.Settings
 
 @Composable
@@ -33,6 +34,7 @@ fun SettingsScreen(
     settings: Settings,
     email: String,
     scan: WorkInfo?,
+    lastScan: ScanNews?,
     act: Act,
     onReconnect: () -> Unit,
     hiddenCount: Int,
@@ -95,7 +97,7 @@ fun SettingsScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(Space.sibling)) {
                     Value(email, Ink.colors.body)
                     Text(
-                        scanStatus(scan),
+                        scanStatus(scan, lastScan),
                         style = Ink.type.bodySmall,
                         color = if (scan?.state == WorkInfo.State.FAILED) Ink.colors.textDanger else Ink.colors.muted,
                     )

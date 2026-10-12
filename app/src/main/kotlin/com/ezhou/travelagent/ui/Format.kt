@@ -13,6 +13,7 @@ import ledger.InboxItem
 import ledger.ItemResult
 import ledger.Ledger
 import ledger.Precision
+import ledger.ScanNews
 import ledger.TripClusterer
 import ledger.TripView
 import ledger.WallTime
@@ -70,21 +71,39 @@ fun WallTime.spoken(): String =
 const val DATE_ERROR = "Not a date. Try 11/21/26"
 const val TIME_ERROR = "Not a date. Try 11/21/26 8:00am"
 
-fun scanStatus(scan: WorkInfo?): String = when (scan?.state) {
-    null -> "Not scanned since the app was installed"
-    WorkInfo.State.ENQUEUED -> "Waiting for network…"
-    WorkInfo.State.RUNNING -> {
-        val fetched = scan.progress.getInt(ScanWorker.KEY_FETCHED, 0)
-        val total = scan.progress.getInt(ScanWorker.KEY_TOTAL, 0)
-        if (total > 0) "Scanning… $fetched of $total messages" else "Scanning…"
+fun scanStatus(scan: WorkInfo?, news: ScanNews? = null): String {
+    when (scan?.state) {
+        WorkInfo.State.ENQUEUED -> return "Waiting for network…"
+        WorkInfo.State.RUNNING -> {
+            val fetched = scan.progress.getInt(ScanWorker.KEY_FETCHED, 0)
+            val total = scan.progress.getInt(ScanWorker.KEY_TOTAL, 0)
+            return if (total > 0) "Scanning… $fetched of $total messages" else "Scanning…"
+        }
+        WorkInfo.State.FAILED -> return scan.outputData.getString(ScanWorker.KEY_ERROR) ?: "Scan failed"
+        else -> Unit
     }
-    WorkInfo.State.SUCCEEDED -> when (val found = scan.outputData.getInt(ScanWorker.KEY_FOUND, 0)) {
-        0 -> "Last scan found nothing new"
-        1 -> "Last scan read 1 booking email"
-        else -> "Last scan read $found booking emails"
+    news?.let { return it.finishedLine() }
+    return when (scan?.state) {
+        null -> "Not scanned since the app was installed"
+        WorkInfo.State.SUCCEEDED -> when (val found = scan.outputData.getInt(ScanWorker.KEY_FOUND, 0)) {
+            0 -> "Last scan found nothing new"
+            1 -> "Last scan read 1 booking email"
+            else -> "Last scan read $found booking emails"
+        }
+        WorkInfo.State.BLOCKED, WorkInfo.State.CANCELLED -> "Scan stopped"
+        else -> "Not scanned since the app was installed"
     }
-    WorkInfo.State.FAILED -> scan.outputData.getString(ScanWorker.KEY_ERROR) ?: "Scan failed"
-    WorkInfo.State.BLOCKED, WorkInfo.State.CANCELLED -> "Scan stopped"
+}
+
+private fun ScanNews.finishedLine(): String {
+    val zoned = at.atZone(ZoneId.systemDefault())
+    val stamp = "${zoned.toLocalDate().usDate()} ${zoned.toLocalTime().format(CLOCK)}"
+    val fresh = when (val count = reservationIds.size) {
+        0 -> "nothing new"
+        1 -> "1 new booking"
+        else -> "$count new bookings"
+    }
+    return "Last scan $stamp · $fresh"
 }
 
 val WorkInfo?.isRunning: Boolean

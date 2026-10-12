@@ -2,6 +2,7 @@ package com.ezhou.travelagent.ui
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -33,14 +34,17 @@ import ledger.Actions
 import ledger.Dashboard
 import ledger.ItemResult
 import ledger.ReservationType
+import ledger.ScanNews
 import ledger.TripView
 import ledger.because
 import ledger.bookings
 import ledger.brief
 import ledger.countdown
-import ledger.usDateLine
 import ledger.displayName
+import ledger.headline
 import ledger.title
+import ledger.usDateLine
+import ledger.usWhen
 
 private sealed interface HomeSheet {
     data class Item(val trip: String, val item: String) : HomeSheet
@@ -56,6 +60,7 @@ fun HomeScreen(
     dashboard: Dashboard,
     homeUnset: Boolean,
     scan: WorkInfo?,
+    lastScan: ScanNews?,
     today: LocalDate,
     mode: Int,
     onMode: (Int) -> Unit,
@@ -83,7 +88,7 @@ fun HomeScreen(
             contentPadding = PaddingValues(start = Space.gutter, end = Space.gutter, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(Space.sibling),
         ) {
-            item { ScanLine(scan) }
+            item { ScanLine(scan, lastScan) }
             if (homeUnset) item { HomePrompt(act) }
 
             val flagged = dashboard.unread.filter { it.flagged }
@@ -98,6 +103,49 @@ fun HomeScreen(
                                 meta = mail.receivedAt.receivedLabel(),
                                 trailing = { Chevron() },
                                 onClick = { sheet = HomeSheet.Flagged(mail.messageKey) },
+                            )
+                        }
+                    }
+                }
+            }
+
+            val fresh = dashboard.news.size + if (dashboard.newsUnread.isNotEmpty()) 1 else 0
+            if (fresh > 0) {
+                item {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f)) { Eyebrow("New from the last scan", fresh) }
+                        Box(
+                            Modifier.clickable { act { Actions.clearScanNews(it) } }.heightIn(min = Space.touch),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                "Clear",
+                                Modifier.padding(horizontal = 4.dp),
+                                style = Ink.type.control,
+                                color = Ink.colors.textAccent,
+                            )
+                        }
+                    }
+                }
+                item {
+                    PaperCard {
+                        dashboard.news.forEach { row ->
+                            val booking = row.reservation
+                            ListRow(
+                                title = booking.headline(),
+                                leading = { Glyph(typeIcon(booking.effective().type)) },
+                                meta = "${booking.usWhen()} · ${row.where}",
+                                trailing = { Chevron() },
+                                onClick = { onBooking(booking.reservationId) },
+                            )
+                        }
+                        if (dashboard.newsUnread.isNotEmpty()) {
+                            val count = dashboard.newsUnread.size
+                            ListRow(
+                                title = if (count == 1) "1 mail the app couldn't read" else "$count mails the app couldn't read",
+                                leading = { Glyph(R.drawable.ic_mail) },
+                                trailing = { Chevron() },
+                                onClick = onUnread,
                             )
                         }
                     }
@@ -223,10 +271,10 @@ fun HomeScreen(
 }
 
 @Composable
-private fun ScanLine(scan: WorkInfo?) {
+private fun ScanLine(scan: WorkInfo?, news: ScanNews?) {
     val failed = scan?.state == WorkInfo.State.FAILED
     Text(
-        scanStatus(scan),
+        scanStatus(scan, news),
         style = if (failed) Ink.type.bodyStrong else Ink.type.monoCaption,
         color = if (failed) Ink.colors.textDanger else Ink.colors.faint,
         maxLines = 2,

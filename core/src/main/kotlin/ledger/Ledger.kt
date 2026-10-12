@@ -18,7 +18,16 @@ enum class EditableField { TITLE, TYPE, STATUS, START, END, FROM, TO, CONFIRMATI
 enum class ChecklistItem { GETTING_THERE, GETTING_BACK, BEDS, CONNECTIONS, GETTING_AROUND }
 
 @Serializable
-data class Mark(val kind: Kind, val note: String? = null) {
+data class Mark(
+    val kind: Kind,
+    val note: String? = null,
+    /**
+     * Nights (ISO dates) or connection breaks this mark settles.
+     * Empty settles the whole item: a mark written before this list existed, and every mark on
+     * getting there, getting back, and getting around.
+     */
+    val covers: List<String> = emptyList(),
+) {
     @Serializable
     enum class Kind { NOT_NEEDED, HANDLED }
 }
@@ -53,6 +62,14 @@ data class Settings(
 @Serializable
 data class Region(val name: String, val places: List<String>)
 
+/** Reservations the latest absorb minted, and unreadable mail it added. An absorb that added nothing still records [at]. */
+@Serializable
+data class ScanNews(
+    val at: Instant,
+    val reservationIds: List<String> = emptyList(),
+    val unreadKeys: List<String> = emptyList(),
+)
+
 @Serializable
 data class Ledger(
     val version: Int = 1,
@@ -63,6 +80,7 @@ data class Ledger(
     val ignoredSenders: Set<String> = emptySet(),
     /** "idA|idB", ids sorted. */
     val keptApart: Set<String> = emptySet(),
+    val lastScan: ScanNews? = null,
 )
 
 fun keptApartKey(a: String, b: String): String = if (a <= b) "$a|$b" else "$b|$a"

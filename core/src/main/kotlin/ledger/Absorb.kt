@@ -1,5 +1,6 @@
 package ledger
 
+import java.time.Instant
 import java.time.LocalDate
 import java.util.Locale
 
@@ -10,6 +11,7 @@ object Absorb {
         stubs: List<Reservation>,
         today: LocalDate,
         flagged: Set<String> = emptySet(),
+        at: Instant = Instant.now(),
     ): Ledger {
         val ingested = Ingest.run(ledger.reservations, parsed)
         val reservations = ingested.reservations.map { row ->
@@ -19,7 +21,17 @@ object Absorb {
                 (row.filing == Filing.INBOX && effective.bookingStatus == BookingStatus.CANCELLED)
             if (background && row.filing != Filing.BACKGROUND) row.copy(filing = Filing.BACKGROUND) else row
         }
-        val updated = ledger.copy(reservations = reservations, unread = mergeUnread(ledger, stubs, flagged))
+        val unread = mergeUnread(ledger, stubs, flagged)
+        val seen = ledger.unread.mapTo(HashSet()) { it.messageKey }
+        val updated = ledger.copy(
+            reservations = reservations,
+            unread = unread,
+            lastScan = ScanNews(
+                at = at,
+                reservationIds = ingested.createdIds.toList(),
+                unreadKeys = unread.map { it.messageKey }.filter { it !in seen },
+            ),
+        )
         val cities = Cities(PlaceDirectory.airports, ledger.settings.homePlaces, ledger.settings.regions)
         return fileThePast(updated, today, cities)
     }

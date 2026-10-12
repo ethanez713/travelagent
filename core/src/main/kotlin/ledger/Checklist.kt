@@ -26,6 +26,8 @@ data class ItemResult(
     val customId: String? = null,
     /** The nights a missing [ChecklistItem.BEDS] leaves uncovered. */
     val nights: List<LocalDate> = emptyList(),
+    /** The breaks a missing [ChecklistItem.CONNECTIONS] names, one per break. */
+    val gaps: List<String> = emptyList(),
 ) {
     enum class State { DONE, MISSING, NOT_NEEDED, HANDLED, UNKNOWN }
 }
@@ -39,13 +41,14 @@ object Checklist {
         val span = TripDates.of(trip, members, cities)
         val legs = travelLegs(active)
         val standard = ChecklistItem.entries.map { item ->
-            trip.marks[item]?.let { marked(item, it) } ?: when (item) {
+            val raw = when (item) {
                 ChecklistItem.GETTING_THERE -> gettingThere(legs, cities)
                 ChecklistItem.GETTING_BACK -> gettingBack(legs, cities)
                 ChecklistItem.BEDS -> beds(span, active, legs)
                 ChecklistItem.CONNECTIONS -> connections(legs, cities)
                 ChecklistItem.GETTING_AROUND -> gettingAround(active)
             }
+            applyMark(item, trip.marks[item], raw, legs, cities)
         }
         val custom = trip.customItems.map { item ->
             ItemResult(
@@ -90,6 +93,64 @@ private fun Reservation.departureDate(): LocalDate? {
 private fun Reservation.arrivalDate(): LocalDate? {
     val parsed = effective().parsed
     return parsed.end?.date ?: parsed.start?.date
+}
+
+/**
+ * Nights or breaks to store on a new mark: what [current] still lists, plus anything [previous]
+ * already settled. Getting there, getting back, and getting around name nothing, so the mark
+ * keeps settling the whole item.
+ */
+fun coversFor(item: ChecklistItem, current: ItemResult, previous: Mark?): List<String> {
+    if (item != ChecklistItem.BEDS && item != ChecklistItem.CONNECTIONS) return emptyList()
+    val fresh = if (item == ChecklistItem.BEDS) current.nights.map { it.toString() } else current.gaps
+    return ((previous?.covers).orEmpty() + fresh).distinct()
+}
+
+private fun applyMark(
+    item: ChecklistItem,
+    mark: Mark?,
+    raw: ItemResult,
+    legs: List<Reservation>,
+    cities: Cities,
+): ItemResult {
+    if (mark == null) return raw
+    // Empty covers is a whole-item ruling: ledgers written before a mark named what it covered, and the other items.
+    if (mark.covers.isEmpty() || (item != ChecklistItem.BEDS && item != ChecklistItem.CONNECTIONS)) {
+        return marked(item, mark)
+    }
+    return when (item) {
+        ChecklistItem.BEDS -> applyBedCovers(mark, raw)
+        ChecklistItem.CONNECTIONS -> applyConnectionCovers(mark, raw, legs, cities)
+        else -> marked(item, mark)
+    }
+}
+
+private fun applyBedCovers(mark: Mark, raw: ItemResult): ItemResult {
+    if (raw.nights.isEmpty()) {
+        return if (raw.state == ItemResult.State.DONE) marked(ChecklistItem.BEDS, mark) else raw
+    }
+    val covered = mark.covers.toSet()
+    val uncovered = raw.nights.filter { it.toString() !in covered }
+    if (uncovered.isEmpty()) return marked(ChecklistItem.BEDS, mark)
+    return missing(ChecklistItem.BEDS, uncovered.joinToString(", ")).copy(nights = uncovered)
+}
+
+private fun applyConnectionCovers(
+    mark: Mark,
+    raw: ItemResult,
+    legs: List<Reservation>,
+    cities: Cities,
+): ItemResult {
+    if (raw.gaps.isEmpty()) {
+        return if (raw.state == ItemResult.State.DONE) marked(ChecklistItem.CONNECTIONS, mark) else raw
+    }
+    val covered = mark.covers.toSet()
+    val uncovered = raw.gaps.filter { it !in covered }
+    if (uncovered.isNotEmpty()) {
+        return missing(ChecklistItem.CONNECTIONS, uncovered.joinToString("; ")).copy(gaps = uncovered)
+    }
+    if (legLinks(legs, cities).unresolved) return unknown(ChecklistItem.CONNECTIONS, "a city does not resolve")
+    return marked(ChecklistItem.CONNECTIONS, mark)
 }
 
 private fun marked(item: ChecklistItem, mark: Mark): ItemResult = ItemResult(
@@ -209,8 +270,20 @@ private fun overnightNights(leg: Reservation): Set<LocalDate> {
     return nights
 }
 
+private data class LegLinks(val breaks: List<String>, val unresolved: Boolean)
+
 private fun connections(legs: List<Reservation>, cities: Cities): ItemResult {
     if (legs.isEmpty()) return missing(ChecklistItem.CONNECTIONS, "no travel is filed")
+    val found = legLinks(legs, cities)
+    return when {
+        found.breaks.isNotEmpty() ->
+            missing(ChecklistItem.CONNECTIONS, found.breaks.joinToString("; ")).copy(gaps = found.breaks)
+        found.unresolved -> unknown(ChecklistItem.CONNECTIONS, "a city does not resolve")
+        else -> done(ChecklistItem.CONNECTIONS, legs)
+    }
+}
+
+private fun legLinks(legs: List<Reservation>, cities: Cities): LegLinks {
     val ends = legs.map { leg ->
         val parsed = leg.effective().parsed
         cities.cityOf(parsed.fromName) to cities.cityOf(parsed.toName)
@@ -227,11 +300,7 @@ private fun connections(legs: List<Reservation>, cities: Cities): ItemResult {
                 shortPlace(legs[index].effective().parsed.fromName)
         }
     }
-    return when {
-        breaks.isNotEmpty() -> missing(ChecklistItem.CONNECTIONS, breaks.joinToString("; "))
-        unresolved -> unknown(ChecklistItem.CONNECTIONS, "a city does not resolve")
-        else -> done(ChecklistItem.CONNECTIONS, legs)
-    }
+    return LegLinks(breaks, unresolved)
 }
 
 private fun gettingAround(active: List<Reservation>): ItemResult {

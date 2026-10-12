@@ -1,6 +1,8 @@
 package ledger
 
+import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalDateTime
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -337,5 +339,49 @@ class DashboardTest {
         val file = dashboard.toSort.filterIsInstance<InboxItem.File>().single()
         assertEquals(rental.reservationId, file.reservation.reservationId)
         assertNull(file.proposed)
+    }
+
+    @Test
+    fun `news from the last scan says where each new booking stands, and clearing it empties the list`() {
+        val today = LocalDate.parse("2026-11-01")
+        val at = Instant.parse("2026-11-01T06:00:00Z")
+        val planned = trip(name = "Portland", start = "2026-11-10", end = "2026-11-20")
+        val filed = reservation(
+            flight(number = "200", departure = "2026-11-10T08:00", confirmation = "UP1",
+                from = "Chicago O'Hare (ORD)", to = "Portland (PDX)"),
+            "filed",
+        ).copy(tripId = planned.id, filing = Filing.FILED)
+        val proposed = reservation(
+            flight(number = "300", departure = "2026-11-20T08:00", confirmation = "IN1",
+                from = "Portland (PDX)", to = "Chicago O'Hare (ORD)"),
+            "proposed",
+        )
+        val unplaced = reservation(flight(number = "9", confirmation = "NOPE").copy(start = null), "undated")
+        val dinner = reservation(
+            ParsedReservation(
+                ReservationType.DINING, BookingStatus.CONFIRMED, "Al Forno",
+                start = WallTime.dateTime(LocalDateTime.parse("2026-11-12T19:30")),
+            ),
+            "dinner",
+        ).copy(filing = Filing.BACKGROUND)
+        val rows = listOf(filed, proposed, unplaced, dinner)
+        val ledger = Ledger(
+            settings = Settings(homePlaces = listOf("Chicago")),
+            trips = listOf(planned),
+            reservations = rows,
+            lastScan = ScanNews(at, rows.map { it.reservationId } + "gone", listOf("a@example.com|m9")),
+        )
+
+        val dashboard = Dashboard.of(ledger, today, PlaceDirectory.airports)
+
+        assertEquals(
+            listOf("on trip Portland", "waiting to be added to trip Portland", "to sort", "during trip Portland"),
+            dashboard.news.map { it.where },
+        )
+        assertEquals(listOf("a@example.com|m9"), dashboard.newsUnread)
+
+        val cleared = Actions.clearScanNews(ledger)
+        assertEquals(ScanNews(at), cleared.lastScan)
+        assertTrue(Dashboard.of(cleared, today, PlaceDirectory.airports).news.isEmpty())
     }
 }

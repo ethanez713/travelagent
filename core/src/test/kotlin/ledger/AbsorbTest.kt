@@ -38,7 +38,24 @@ class AbsorbTest {
 
         assertEquals("a@example.com|m3", once.unread.single().messageKey)
         assertEquals(stubOrigin.link, once.unread.single().link)
-        assertEquals(once, twice)
+        assertEquals(once.copy(lastScan = null), twice.copy(lastScan = null))
+    }
+
+    @Test
+    fun `an absorb records what it created, and a repeat of it records the time and nothing new`() {
+        val today = LocalDate.parse("2026-10-10")
+        val at = Instant.parse("2026-10-10T06:00:00Z")
+        val outbound = reservation(flight(), "m1", "2026-10-01T00:00:00Z")
+        val stub = Reservation.stub(
+            MessageOrigin("a@example.com", "m3", Instant.parse("2026-10-03T00:00:00Z"), "hotel.example"),
+            "Please confirm",
+        )
+
+        val once = Absorb.absorb(Ledger(), listOf(outbound), listOf(stub), today, at = at)
+        val twice = Absorb.absorb(once, listOf(outbound), listOf(stub), today, at = at.plusSeconds(60))
+
+        assertEquals(ScanNews(at, once.reservations.map { it.reservationId }, listOf("a@example.com|m3")), once.lastScan)
+        assertEquals(ScanNews(at.plusSeconds(60)), twice.lastScan)
     }
 
     @Test
@@ -95,7 +112,7 @@ class AbsorbTest {
 
         val result = Absorb.absorb(ledger, emptyList(), listOf(Reservation.stub(origin, "Sale")), LocalDate.parse("2026-11-01"))
 
-        assertEquals(ledger, result)
+        assertEquals(ledger, result.copy(lastScan = null))
     }
 
     @Test
@@ -118,7 +135,7 @@ class AbsorbTest {
 
         assertEquals(listOf("a@example.com|m1", "a@example.com|m2"), once.unread.map { it.messageKey })
         assertTrue(once.unread.all { it.flagged })
-        assertEquals(once, twice)
+        assertEquals(once.copy(lastScan = null), twice.copy(lastScan = null))
     }
 
     @Test
