@@ -1,0 +1,110 @@
+alias,city,language,airport
+alexanderbaai,alexander bay,af,ALJ
+andijon,andijan,uz,AZN
+antwerpen,antwerp,de,ANR
+anvers,antwerp,fr,ANR
+asgabat,ashgabat,tk,ASB
+baile atha cliath,dublin,ga,DUB
+bakı,baku,az,GYD
+bale,basel,fr,BSL
+basilea,basel,it,BSL
+beograd,belgrade,sr,BEG
+berna,bern,it,BRN
+berne,bern,fr,BRN
+bjorneborg,pori,sv,POR
+bomiyon,bamyan,uz,BIN
+braunschweig,brunswick,de,BWE
+brugge,bruges,de,OST
+brussel,brussels,de,BRU
+bruxelles,brussels,fr,BRU
+bucuresti,bucharest,ro,BBU
+buxoro,bukhara,uz,BHK
+cartagena de indias,cartagena,es,CTG
+corcaigh,cork,ga,ORK
+courtrai,kortrijk,fr,KJK
+dunkerque,dunkirk,fr,CQF
+enontekis,enontekio,sv,ENF
+fayzobod,fayzabad,uz,FBD
+firenze,florence,it,FLR
+gaillimh,galway,ga,GWY
+gardiz,gardez,uz,GRG
+geneve,geneva,fr,GVA
+genf,geneva,de,GVA
+genova,genoa,it,GOA
+gerona,girona,es,GRO
+ginevra,geneva,it,GVA
+goteborg,gothenburg,sv,GOT
+gəncə,ganja,az,GNJ
+ha noi,hanoi,vi,HAN
+hai phong,haiphong,vi,HPH
+hannover,hanover,de,HAJ
+helgoland,heligoland,de,HGL
+helsingfors,helsinki,sv,HEL
+hirot,herat,uz,HEA
+kaapstad,cape town,af,CPT
+kajana,kajaani,sv,KAJ
+karleby,kokkola,sv,KOK
+koln,cologne,de,CGN
+københavn,copenhagen,da,CPH
+la habana,havana,es,HAV
+larnaka,larnaca,tr,LCA
+lefkosa,nicosia,tr,NIC
+lerida,lleida,es,ILD
+letzebuerg,luxembourg,lb,LUX
+lisboa,lisbon,pt,LIS
+luik,liege,nl,LGG
+luimneach,limerick,ga,SNN
+luttich,liege,de,LGG
+luxemburg,luxembourg,de,LUX
+lənkəran,lankaran,az,LLK
+maarianhamina,mariehamn,fi,MHQ
+melaka,malacca,ms,MKZ
+milano,milan,it,LIN
+mozori sharif,mazar-i-sharif,uz,MZR
+munchen,munich,de,MUC
+napoli,naples,it,NAP
+nurnberg,nuremberg,de,NUE
+nyslott,savonlinna,sv,SVL
+ohri,ohrid,sq,OHD
+oos-londen,east london,af,ELS
+oostende,ostend,nl,OST
+ostende,ostend,de,OST
+palma de mallorca,palma,es,PMI
+perico de jujuy,perico,es,JUJ
+pietarsaari,jakobstad,fi,KOK
+port lairge,waterford,ga,WAT
+praha,prague,cs,PRG
+prishtina,pristina,sq,PRN
+qandahor,kandahar,uz,KDH
+qobul,kabul,uz,KBL
+roma,rome,it,FCO
+saint moritz,st. moritz,it,SMV
+saint-gall,st. gallen,fr,ACH
+saint-moritz,st. moritz,fr,SMV
+samarqand,samarkand,uz,SKD
+san gallo,st. gallen,it,ACH
+santiago de chile,santiago,es,SCL
+sevilla,seville,es,SVQ
+shkupi,skopje,sq,SKP
+singapura,singapore,ms,SIN
+sligeach,sligo,ga,SXL
+talokan,taloqan,tk,TQN
+tamatave,toamasina,fr,TMM
+tammerfors,tampere,sv,TMP
+termiz,termez,uz,TMJ
+torino,turin,it,TRN
+tornea,tornio,sv,KEM
+toshkent,tashkent,uz,TAS
+tra li,tralee,ga,KIR
+uleaborg,oulu,sv,OUL
+urganch,urgench,uz,UGC
+vasa,vaasa,sv,VAA
+venezia,venice,it,TSF
+villmanstrand,lappeenranta,sv,LPP
+vlora,vlore,sq,VLO
+warszawa,warsaw,pl,WAW
+wien,vienna,de,VIE
+yevlax,yevlakh,az,YLV
+zaqatala,zagatala,az,ZTU
+zurigo,zurich,it,ZRH
+đa nang,da nang,vi,DAD
