@@ -67,7 +67,7 @@ fun ItemSheet(
     val tripId = view.trip.id
     val standard = item.item
     val previous = standard?.let { view.trip.marks[it] }
-    var note by remember { mutableStateOf<String?>(null) }
+    var note by remember { mutableStateOf("") }
     Sheet(item.title, onDismiss) {
         Row(horizontalArrangement = Arrangement.spacedBy(Space.sibling)) {
             StateMark(item.state)
@@ -102,29 +102,23 @@ fun ItemSheet(
                 val partial = previous?.takeIf { it.covers.isNotEmpty() }
                 if (partial != null) {
                     Text(settledLine(standard, partial), style = Ink.type.bodySmall, color = Ink.colors.muted)
+                    AppButton("Undo", Modifier.fillMaxWidth()) {
+                        act { Actions.mark(it, tripId, standard, null) }
+                        onDismiss()
+                    }
                 }
-                if (note == null) {
-                    if (partial != null) {
-                        AppButton("Undo", Modifier.fillMaxWidth()) {
-                            act { Actions.mark(it, tripId, standard, null) }
-                            onDismiss()
-                        }
+                AppButton("Add a booking", Modifier.fillMaxWidth(), ButtonKind.PRIMARY) { onAdd(standard.settledBy) }
+                AppButton("Not needed", Modifier.fillMaxWidth()) {
+                    act { Actions.mark(it, tripId, standard, Mark(Mark.Kind.NOT_NEEDED, covers = coversFor(standard, item, previous))) }
+                    onDismiss()
+                }
+                Field("How it is handled", note, { note = it }, placeholder = "Staying with family")
+                AppButton("Mark handled", Modifier.fillMaxWidth()) {
+                    val text = note.trim().takeIf { it.isNotEmpty() }
+                    act {
+                        Actions.mark(it, tripId, standard, Mark(Mark.Kind.HANDLED, text, coversFor(standard, item, previous)))
                     }
-                    AppButton("Add a booking", Modifier.fillMaxWidth(), ButtonKind.PRIMARY) { onAdd(standard.settledBy) }
-                    AppButton("Not needed", Modifier.fillMaxWidth()) {
-                        act { Actions.mark(it, tripId, standard, Mark(Mark.Kind.NOT_NEEDED, covers = coversFor(standard, item, previous))) }
-                        onDismiss()
-                    }
-                    AppButton("Handled…", Modifier.fillMaxWidth()) { note = "" }
-                } else {
-                    Field("How it is handled", note.orEmpty(), { note = it }, placeholder = "Staying with family")
-                    AppButton("Save", Modifier.fillMaxWidth(), ButtonKind.PRIMARY) {
-                        val text = note?.trim()?.takeIf { it.isNotEmpty() }
-                        act {
-                            Actions.mark(it, tripId, standard, Mark(Mark.Kind.HANDLED, text, coversFor(standard, item, previous)))
-                        }
-                        onDismiss()
-                    }
+                    onDismiss()
                 }
             }
         }
