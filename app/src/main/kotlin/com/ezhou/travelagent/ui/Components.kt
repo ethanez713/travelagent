@@ -430,6 +430,20 @@ fun Tag(text: String) {
     )
 }
 
+@Composable
+fun MonthBadge(text: String, monthsOut: Int, modifier: Modifier = Modifier) {
+    val (soft, solid) = Ink.colors.months[monthsOut]
+    val shape = RoundedCornerShape(50)
+    Text(
+        text,
+        modifier.background(soft, shape).padding(horizontal = 6.dp, vertical = 1.dp),
+        style = Ink.type.monoCaption,
+        color = solid,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
+
 /** Two or three views of one surface; the selected segment is raised off the sunken track. */
 @Composable
 fun Segmented(options: List<String>, selected: Int, modifier: Modifier = Modifier, onSelect: (Int) -> Unit) {

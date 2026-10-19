@@ -138,6 +138,17 @@ class DescribeTest {
     }
 
     @Test
+    fun `months out is the start month from today, and a trip under way is this month`() {
+        val today = day("2026-10-19")
+        assertEquals(0, view("2026-10-28", "2026-11-02").monthsOut(today))
+        assertEquals(0, view("2026-09-02", "2026-10-20").monthsOut(today))
+        assertEquals(3, view("2027-01-04", "2027-01-09").monthsOut(today))
+        assertEquals(6, view("2027-07-01", "2027-07-08").monthsOut(today))
+        assertNull(view(null, "2026-12-01").monthsOut(today))
+        assertEquals(1, view("2027-01-02", "2027-01-06").monthsOut(day("2026-12-20")))
+    }
+
+    @Test
     fun `checklist evidence uses the app date, and the report line keeps its iso date`() {
         val leg = reservation(flight("WN", "3581", "2026-11-21T08:00", from = "Chicago O'Hare (ORD)", to = "Portland (PDX)"))
         assertEquals("WN 3581 ORD→PDX 11/21/26", leg.usLine())

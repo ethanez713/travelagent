@@ -42,6 +42,7 @@ import ledger.brief
 import ledger.countdown
 import ledger.displayName
 import ledger.headline
+import ledger.monthsOut
 import ledger.title
 import ledger.usDateLine
 import ledger.usWhen
@@ -331,8 +332,12 @@ private fun TripCard(
                 if (view.suggested) Tag("suggested")
                 if (view.total > 0) Value("${view.done} of ${view.total}", Ink.colors.body)
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Value(view.usDateLine())
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val months = view.monthsOut(today)
+                if (months != null) MonthBadge(view.usDateLine(), months) else Value(view.usDateLine())
                 countdown(view.start, view.end, today)?.let { until ->
                     Value("·", Ink.colors.faint)
                     if (open.isNotEmpty() && startsSoon(view, today)) Marker(until, Ink.type.monoCaption)

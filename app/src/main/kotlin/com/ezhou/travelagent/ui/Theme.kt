@@ -55,6 +55,7 @@ data class Palette(
     val onDanger: Color,
     val textDanger: Color,
     val scrim: Color,
+    val months: List<Pair<Color, Color>>, // soft, solid; tools/badge_hues.py
 )
 
 private val Light = Palette(
@@ -85,6 +86,15 @@ private val Light = Palette(
     onDanger = Color(0xFFFDFCFF),
     textDanger = Color(0xFF3A16F5),
     scrim = Color(0x52211D18),
+    months = listOf(
+        Color(0xFFFFDEDB) to Color(0xFF864A46),
+        Color(0xFFF9E6CF) to Color(0xFF7A5523),
+        Color(0xFFE4ECD0) to Color(0xFF59642A),
+        Color(0xFFD2EFE0) to Color(0xFF276C52),
+        Color(0xFFCCEFF6) to Color(0xFF066978),
+        Color(0xFFD8E7FF) to Color(0xFF3F5E8C),
+        Color(0xFFEFE4FE) to Color(0xFF685183),
+    ),
 )
 
 private val Dark = Palette(
@@ -115,6 +125,15 @@ private val Dark = Palette(
     onDanger = Color(0xFFFFFFFF),
     textDanger = Color(0xFFBCA9FF),
     scrim = Color(0xA8080705),
+    months = listOf(
+        Color(0xFF3C3130) to Color(0xFFF2A7A0),
+        Color(0xFF3A332B) to Color(0xFFE2B47C),
+        Color(0xFF33352B) to Color(0xFFB8C683),
+        Color(0xFF2C3631) to Color(0xFF84D0AF),
+        Color(0xFF2B3638) to Color(0xFF73CDDF),
+        Color(0xFF2F343C) to Color(0xFF9AC0F8),
+        Color(0xFF36323B) to Color(0xFFCBAFED),
+    ),
 )
 
 @OptIn(ExperimentalTextApi::class)
