@@ -202,9 +202,10 @@ fun TripView.usDateLine(): String {
     }
 }
 
-/** Months from [today] to the start: 0 once under way, 6 from half a year on. Null without a start. */
+/** Months from [today] to the start: 0 once under way, 6 from half a year on. Null without a start or once over. */
 fun TripView.monthsOut(today: LocalDate): Int? {
     val from = start ?: return null
+    if (end?.isBefore(today) == true) return null
     val months = (from.year * 12 + from.monthValue) - (today.year * 12 + today.monthValue)
     return months.coerceIn(0, 6)
 }

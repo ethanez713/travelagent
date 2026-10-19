@@ -146,6 +146,7 @@ class DescribeTest {
         assertEquals(6, view("2027-07-01", "2027-07-08").monthsOut(today))
         assertNull(view(null, "2026-12-01").monthsOut(today))
         assertEquals(1, view("2027-01-02", "2027-01-06").monthsOut(day("2026-12-20")))
+        assertNull(view("2026-09-02", "2026-10-05").monthsOut(today))
     }
 
     @Test
