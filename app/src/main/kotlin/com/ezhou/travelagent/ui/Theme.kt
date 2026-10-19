@@ -87,13 +87,13 @@ private val Light = Palette(
     textDanger = Color(0xFF3A16F5),
     scrim = Color(0x52211D18),
     months = listOf(
-        Color(0xFFFFDEDB) to Color(0xFF864A46),
-        Color(0xFFF9E6CF) to Color(0xFF7A5523),
-        Color(0xFFE4ECD0) to Color(0xFF59642A),
-        Color(0xFFD2EFE0) to Color(0xFF276C52),
-        Color(0xFFCCEFF6) to Color(0xFF066978),
-        Color(0xFFD8E7FF) to Color(0xFF3F5E8C),
-        Color(0xFFEFE4FE) to Color(0xFF685183),
+        Color(0xFFFFCBC6) to Color(0xFF7F4541),
+        Color(0xFFFADAB5) to Color(0xFF74501F),
+        Color(0xFFD9E4B8) to Color(0xFF545E26),
+        Color(0xFFB8EAD3) to Color(0xFF22664D),
+        Color(0xFFB0E8F5) to Color(0xFF006372),
+        Color(0xFFBFD9FF) to Color(0xFF3C5884),
+        Color(0xFFE9D5FF) to Color(0xFF624C7C),
     ),
 )
 
@@ -126,13 +126,13 @@ private val Dark = Palette(
     textDanger = Color(0xFFBCA9FF),
     scrim = Color(0xA8080705),
     months = listOf(
-        Color(0xFF3C3130) to Color(0xFFF2A7A0),
-        Color(0xFF3A332B) to Color(0xFFE2B47C),
-        Color(0xFF33352B) to Color(0xFFB8C683),
-        Color(0xFF2C3631) to Color(0xFF84D0AF),
-        Color(0xFF2B3638) to Color(0xFF73CDDF),
-        Color(0xFF2F343C) to Color(0xFF9AC0F8),
-        Color(0xFF36323B) to Color(0xFFCBAFED),
+        Color(0xFF53312E) to Color(0xFFFF9C91),
+        Color(0xFF4A361B) to Color(0xFFEEB061),
+        Color(0xFF363D1D) to Color(0xFFB6C86C),
+        Color(0xFF1D4031) to Color(0xFF69D6AA),
+        Color(0xFF123F48) to Color(0xFF49D2EA),
+        Color(0xFF2A3A54) to Color(0xFF81B5FF),
+        Color(0xFF423450) to Color(0xFFD0AAFC),
     ),
 )
 

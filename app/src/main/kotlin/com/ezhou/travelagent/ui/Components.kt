@@ -168,13 +168,14 @@ fun ListRow(
     trailing: (@Composable RowScope.() -> Unit)? = null,
     titleStyle: TextStyle = Ink.type.body,
     titleColor: Color = Ink.colors.body,
+    minHeight: Dp? = null,
     onClick: (() -> Unit)? = null,
 ) {
     Row(
         modifier.fillMaxWidth()
             .clip(RoundedCornerShape(Radius.row))
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .heightIn(min = if (onClick != null) Space.touch else 28.dp)
+            .heightIn(min = minHeight ?: if (onClick != null) Space.touch else 28.dp)
             .padding(horizontal = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),

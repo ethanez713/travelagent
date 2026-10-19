@@ -17,7 +17,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.ezhou.travelagent.R
-import java.time.LocalDate
 import ledger.Actions
 import ledger.Reservation
 import ledger.ReservationType
@@ -27,7 +26,6 @@ import ledger.brief
 import ledger.displayName
 import ledger.headline
 import ledger.longDateLine
-import ledger.monthsOut
 import ledger.outsideTrip
 import ledger.standing
 import ledger.title
@@ -68,9 +66,7 @@ fun TripScreen(
         ) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(Space.tight)) {
-                    val months = view.monthsOut(LocalDate.now())
-                    if (months != null) MonthBadge(view.longDateLine(), months)
-                    else Value(view.longDateLine(), Ink.colors.body)
+                    Value(view.longDateLine(), Ink.colors.body)
                     val facts = listOfNotNull(
                         view.trip.destination?.takeIf { it.isNotBlank() },
                         if (view.total > 0) "${view.done} of ${view.total} steps done" else null,

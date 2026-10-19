@@ -29,7 +29,6 @@ import androidx.work.WorkInfo
 import com.ezhou.travelagent.R
 import com.ezhou.travelagent.ScanWorker
 import java.time.LocalDate
-import java.time.temporal.ChronoUnit
 import ledger.Actions
 import ledger.Dashboard
 import ledger.ItemResult
@@ -332,16 +331,15 @@ private fun TripCard(
                 if (view.suggested) Tag("suggested")
                 if (view.total > 0) Value("${view.done} of ${view.total}", Ink.colors.body)
             }
+            val months = view.monthsOut(today)
             Row(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                val months = view.monthsOut(today)
-                if (months != null) MonthBadge(view.usDateLine(), months) else Value(view.usDateLine())
+                Value(view.usDateLine())
                 countdown(view.start, view.end, today)?.let { until ->
                     Value("·", Ink.colors.faint)
-                    if (open.isNotEmpty() && startsSoon(view, today)) Marker(until, Ink.type.monoCaption)
-                    else Value(until)
+                    if (months != null) MonthBadge(until, months) else Value(until)
                 }
             }
         }
@@ -349,6 +347,7 @@ private fun TripCard(
             ListRow(
                 title = item.title,
                 leading = { StateMark(item.state) },
+                minHeight = CARD_ROW_HEIGHT,
                 trailing = if (item.item != null) ({ Value(item.brief, modifier = Modifier.widthIn(max = 190.dp)) }) else null,
                 onClick = { onItem(item) },
             )
@@ -359,6 +358,7 @@ private fun TripCard(
             } else {
                 ListRow(
                     title = "${bookings(view.pending.size)} to add",
+                    minHeight = CARD_ROW_HEIGHT,
                     leading = { Glyph(R.drawable.ic_plus, Ink.colors.textAccent) },
                     trailing = { Chevron() },
                     onClick = onPending,
@@ -376,13 +376,8 @@ private fun TripCard(
     }
 }
 
-private fun startsSoon(view: TripView, today: LocalDate): Boolean {
-    val start = view.start ?: return false
-    return ChronoUnit.DAYS.between(today, start) in 0..SOON_DAYS
-}
-
 fun splitPlaces(text: String): List<String> = text.split(',').map { it.trim() }.filter { it.isNotEmpty() }
 
-private const val SOON_DAYS = 14L
+private val CARD_ROW_HEIGHT = 24.dp
 const val HOME_LIST = 0
 private const val HOME_CALENDAR = 1
