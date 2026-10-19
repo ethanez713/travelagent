@@ -144,7 +144,7 @@ fun TripFormSheet(existing: Trip?, act: Act, onDismiss: () -> Unit) {
         PickField(
             "Dates",
             usDateSpan(from, to),
-            "Optional",
+            "Choose dates",
             null,
             onClick = { picking = true },
             onClear = { from = null; to = null },

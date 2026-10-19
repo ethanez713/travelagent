@@ -34,9 +34,9 @@ import ledger.Reservation
 import ledger.ReservationType
 import ledger.TripView
 import ledger.UnreadMail
+import ledger.WallTime
 import ledger.displayName
 import ledger.headline
-import ledger.WallTime
 import ledger.standing
 import ledger.usDateLine
 import ledger.usTextWithZone
@@ -181,7 +181,7 @@ private fun FieldSheet(reservation: Reservation, field: EditableField, act: Act,
                 }
             }
         } else if (timed) {
-            PickField(field.label, picked?.spoken().orEmpty(), "", null, onClick = { picking = true })
+            PickField(field.label, picked?.spoken().orEmpty(), "Choose date", null, onClick = { picking = true })
             AppButton("Save", Modifier.fillMaxWidth(), ButtonKind.PRIMARY, enabled = picked != null) {
                 val value = picked?.render() ?: return@AppButton
                 act { Actions.edit(it, id, field, value) }
@@ -268,7 +268,7 @@ fun BookingFormSheet(
             PickField(
                 "Check-in – Check-out",
                 usDateSpan(begins?.date, finishes?.date),
-                "",
+                "Choose dates",
                 if (ordered) null else "Ends before it starts",
                 onClick = { pickingRange = true },
                 onClear = { start = null; end = null },
@@ -278,7 +278,7 @@ fun BookingFormSheet(
                 PickField(
                     if (car) "Pick-up" else "Departs",
                     start?.spoken().orEmpty(),
-                    "",
+                    "Choose date",
                     null,
                     onClick = { picking = BookingDate.START },
                     Modifier.weight(1f),
