@@ -26,22 +26,6 @@ object DateText {
         return parseDate(trimmed, today)?.let { WallTime.date(it) }
     }
 
-    /** [picked] in the app's date style. A time the text already parses is left as typed. */
-    fun keepingTime(text: String, picked: LocalDate): String {
-        val time = typedTime(text.trim())
-        val date = picked.usDate()
-        return if (time == null) date else "$date $time"
-    }
-
-    private fun typedTime(text: String): String? {
-        TIMED.matchEntire(text)?.groupValues?.get(2)?.trim()?.takeIf { parseTime(it) != null }?.let { return it }
-        if (CLOCK.matchEntire(text) != null &&
-            (':' in text || text.contains("am", ignoreCase = true) || text.contains("pm", ignoreCase = true)) &&
-            parseTime(text) != null
-        ) return text
-        return null
-    }
-
     private fun parseDate(text: String, today: LocalDate): LocalDate? {
         ISO.matchEntire(text)?.destructured?.let { (year, month, day) ->
             return dateOf(year.toInt(), month.toInt(), day.toInt())

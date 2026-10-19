@@ -8,7 +8,6 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import ledger.Dashboard
-import ledger.DateText
 import ledger.InboxItem
 import ledger.ItemResult
 import ledger.Ledger
@@ -59,20 +58,17 @@ fun InboxItem.headline(): String = when (this) {
     is InboxItem.Change -> "Change · " + newer.headline()
 }
 
-fun parseDate(text: String): LocalDate? = DateText.date(text, LocalDate.now())
-
-fun parseTime(text: String): WallTime? = DateText.wallTime(text, LocalDate.now())
-
-/** The date a field already holds, or today when it does not parse. */
-fun typedDate(text: String): LocalDate = parseTime(text)?.date ?: parseDate(text) ?: LocalDate.now()
-
 fun LocalDate.spoken(): String = "${format(WEEKDAY)} ${usDate()}"
 
 fun WallTime.spoken(): String =
     if (precision == Precision.DATETIME) "${date.spoken()} ${value.format(CLOCK)}" else date.spoken()
 
-const val DATE_ERROR = "Not a date. Try 11/21/26"
-const val TIME_ERROR = "Not a date. Try 11/21/26 8:00am"
+fun usDateSpan(start: LocalDate?, end: LocalDate?): String = when {
+    start != null && end != null -> "${start.usDate()} – ${end.usDate()}"
+    start != null -> start.usDate()
+    end != null -> end.usDate()
+    else -> ""
+}
 
 fun scanStatus(scan: WorkInfo?, news: ScanNews? = null): String {
     when (scan?.state) {

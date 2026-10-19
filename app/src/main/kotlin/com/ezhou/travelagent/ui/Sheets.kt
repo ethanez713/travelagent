@@ -27,7 +27,6 @@ import ledger.headline
 import ledger.settledLine
 import ledger.standing
 import ledger.title
-import ledger.usDate
 import ledger.usDateLine
 import ledger.usWhen
 
@@ -136,35 +135,26 @@ private val ChecklistItem.settledBy: ReservationType
 @Composable
 fun TripFormSheet(existing: Trip?, act: Act, onDismiss: () -> Unit) {
     var name by remember { mutableStateOf(existing?.name.orEmpty()) }
-    var start by remember { mutableStateOf(existing?.plannedStart?.usDate().orEmpty()) }
-    var end by remember { mutableStateOf(existing?.plannedEnd?.usDate().orEmpty()) }
+    var from by remember { mutableStateOf(existing?.plannedStart) }
+    var to by remember { mutableStateOf(existing?.plannedEnd) }
     var destination by remember { mutableStateOf(existing?.destination.orEmpty()) }
-    var picking by remember { mutableStateOf<TripDate?>(null) }
-    val from = parseDate(start)
-    val to = parseDate(end)
-    val startOk = start.isBlank() || from != null
-    val endOk = end.isBlank() || to != null
-    val ordered = from == null || to == null || to >= from
+    var picking by remember { mutableStateOf(false) }
     Sheet(if (existing == null) "New trip" else "Edit trip", onDismiss) {
         Field("Name", name, { name = it }, placeholder = "Thanksgiving in Portland")
-        Row(horizontalArrangement = Arrangement.spacedBy(Space.sibling)) {
-            Field(
-                "Start", start, { start = it }, Modifier.weight(1f), mono = true, placeholder = DATE_HINT,
-                error = if (startOk) null else DATE_ERROR, reading = from?.spoken(),
-                trailing = { DateButton { picking = TripDate.START } },
-            )
-            Field(
-                "End", end, { end = it }, Modifier.weight(1f), mono = true, placeholder = DATE_HINT,
-                error = if (!endOk) DATE_ERROR else if (!ordered) "Ends before it starts" else null, reading = to?.spoken(),
-                trailing = { DateButton { picking = TripDate.END } },
-            )
-        }
+        PickField(
+            "Dates",
+            usDateSpan(from, to),
+            "Optional",
+            null,
+            onClick = { picking = true },
+            onClear = { from = null; to = null },
+        )
         Field("Destination", destination, { destination = it }, placeholder = "Optional")
         AppButton(
             "Save",
             Modifier.fillMaxWidth(),
             ButtonKind.PRIMARY,
-            enabled = name.isNotBlank() && startOk && endOk && ordered,
+            enabled = name.isNotBlank(),
         ) {
             val where = destination.trim().takeIf { it.isNotEmpty() }
             act { ledger ->
@@ -177,16 +167,13 @@ fun TripFormSheet(existing: Trip?, act: Act, onDismiss: () -> Unit) {
             onDismiss()
         }
     }
-    picking?.let { target ->
-        val current = if (target == TripDate.START) start else end
-        DateSheet(typedDate(current), onDismiss = { picking = null }) { day ->
-            val written = day.usDate()
-            if (target == TripDate.START) start = written else end = written
+    if (picking) {
+        DateRangeSheet(from, to, onDismiss = { picking = false }) { start, end ->
+            from = start
+            to = end
         }
     }
 }
-
-private enum class TripDate { START, END }
 
 /** The bookings waiting to join a stored trip. */
 @Composable
@@ -298,5 +285,3 @@ private fun FileSheet(
         }
     }
 }
-
-const val DATE_HINT = "11/21/26"

@@ -26,7 +26,6 @@ import androidx.compose.ui.unit.dp
 import java.util.Locale
 import ledger.Actions
 import ledger.BookingStatus
-import ledger.DateText
 import ledger.EditableField
 import ledger.Filing
 import ledger.ParseConfidence
@@ -37,9 +36,9 @@ import ledger.TripView
 import ledger.UnreadMail
 import ledger.displayName
 import ledger.headline
+import ledger.WallTime
 import ledger.standing
 import ledger.usDateLine
-import ledger.usText
 import ledger.usTextWithZone
 import ledger.usWhen
 
@@ -150,16 +149,24 @@ fun BookingScreen(
 @Composable
 private fun FieldSheet(reservation: Reservation, field: EditableField, act: Act, onDismiss: () -> Unit) {
     val id = reservation.reservationId
+    val shown = reservation.effective()
     val options = when (field) {
         EditableField.TYPE -> ReservationType.entries.map { it.name }
         EditableField.STATUS -> BookingStatus.entries.map { it.name }
         else -> null
     }
-    var text by remember { mutableStateOf(reservation.effective().editText(field)) }
-    var picking by remember { mutableStateOf(false) }
     val timed = field == EditableField.START || field == EditableField.END
-    val read = if (timed) parseTime(text) else null
-    val valid = !timed || read != null
+    var text by remember { mutableStateOf(if (timed) "" else shown.valueOf(field)) }
+    var picked by remember {
+        mutableStateOf(
+            when (field) {
+                EditableField.START -> shown.parsed.start
+                EditableField.END -> shown.parsed.end
+                else -> null
+            },
+        )
+    }
+    var picking by remember { mutableStateOf(false) }
     Sheet(field.label, onDismiss) {
         if (options != null) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.sibling)) {
@@ -173,22 +180,17 @@ private fun FieldSheet(reservation: Reservation, field: EditableField, act: Act,
                     }
                 }
             }
-        } else {
-            Field(
-                field.label,
-                text,
-                { text = it },
-                mono = timed || field == EditableField.CONFIRMATION,
-                placeholder = if (timed) TIME_HINT else "",
-                error = if (valid) null else TIME_ERROR,
-                reading = read?.spoken(),
-                trailing = if (timed) {
-                    { DateButton { picking = true } }
-                } else null,
-            )
-            AppButton("Save", Modifier.fillMaxWidth(), ButtonKind.PRIMARY, enabled = valid) {
-                val value = read?.render() ?: text.trim()
+        } else if (timed) {
+            PickField(field.label, picked?.spoken().orEmpty(), "", null, onClick = { picking = true })
+            AppButton("Save", Modifier.fillMaxWidth(), ButtonKind.PRIMARY, enabled = picked != null) {
+                val value = picked?.render() ?: return@AppButton
                 act { Actions.edit(it, id, field, value) }
+                onDismiss()
+            }
+        } else {
+            Field(field.label, text, { text = it }, mono = field == EditableField.CONFIRMATION)
+            AppButton("Save", Modifier.fillMaxWidth(), ButtonKind.PRIMARY) {
+                act { Actions.edit(it, id, field, text.trim()) }
                 onDismiss()
             }
         }
@@ -203,9 +205,11 @@ private fun FieldSheet(reservation: Reservation, field: EditableField, act: Act,
         }
     }
     if (picking) {
-        DateSheet(typedDate(text), onDismiss = { picking = false }) { day ->
-            text = DateText.keepingTime(text, day)
-        }
+        DateTimeSheet(
+            picked,
+            defaultTimed = shown.type != ReservationType.LODGING,
+            onDismiss = { picking = false },
+        ) { picked = it }
     }
 }
 
@@ -223,19 +227,18 @@ fun BookingFormSheet(
     val context = LocalContext.current
     var type by remember { mutableStateOf(startAs) }
     var title by remember { mutableStateOf(prefill?.subject.orEmpty()) }
-    var start by remember { mutableStateOf("") }
-    var end by remember { mutableStateOf("") }
+    var start by remember { mutableStateOf<WallTime?>(null) }
+    var end by remember { mutableStateOf<WallTime?>(null) }
     var from by remember { mutableStateOf("") }
     var to by remember { mutableStateOf("") }
     var trip by remember { mutableStateOf(tripId) }
     var picking by remember { mutableStateOf<BookingDate?>(null) }
-    val begins = parseTime(start)
-    val finishes = parseTime(end)
-    val startOk = begins != null
-    val endOk = end.isBlank() || finishes != null
-    val ordered = begins == null || finishes == null || finishes.value >= begins.value
+    var pickingRange by remember { mutableStateOf(false) }
     val stay = type == ReservationType.LODGING
     val car = type == ReservationType.CAR
+    val begins = start?.let { if (stay) WallTime.date(it.date, it.timezone) else it }
+    val finishes = end?.let { if (stay) WallTime.date(it.date, it.timezone) else it }
+    val ordered = begins == null || finishes == null || finishes.value >= begins.value
 
     Sheet("Add booking", onDismiss) {
         prefill?.let { mail ->
@@ -261,23 +264,36 @@ fun BookingFormSheet(
             }
         }
         Field("Title", title, { title = it }, placeholder = if (stay) "Hotel Portland" else if (car) "Avis" else "WN 8169")
-        Row(horizontalArrangement = Arrangement.spacedBy(Space.sibling)) {
-            Field(
-                if (stay) "Check-in" else if (car) "Pick-up" else "Departs", start, { start = it },
-                Modifier.weight(1f), mono = true,
-                placeholder = if (stay) DATE_HINT else TIME_HINT,
-                error = if (start.isBlank() || startOk) null else if (stay) DATE_ERROR else TIME_ERROR,
-                reading = begins?.spoken(),
-                trailing = { DateButton { picking = BookingDate.START } },
+        if (stay) {
+            PickField(
+                "Check-in – Check-out",
+                usDateSpan(begins?.date, finishes?.date),
+                "",
+                if (ordered) null else "Ends before it starts",
+                onClick = { pickingRange = true },
+                onClear = { start = null; end = null },
             )
-            Field(
-                if (stay) "Check-out" else if (car) "Drop-off" else "Arrives", end, { end = it },
-                Modifier.weight(1f), mono = true,
-                placeholder = if (stay) DATE_HINT else TIME_HINT,
-                error = if (!endOk) (if (stay) DATE_ERROR else TIME_ERROR) else if (!ordered) "Ends before it starts" else null,
-                reading = finishes?.spoken(),
-                trailing = { DateButton { picking = BookingDate.END } },
-            )
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(Space.sibling)) {
+                PickField(
+                    if (car) "Pick-up" else "Departs",
+                    start?.spoken().orEmpty(),
+                    "",
+                    null,
+                    onClick = { picking = BookingDate.START },
+                    Modifier.weight(1f),
+                    onClear = { start = null },
+                )
+                PickField(
+                    if (car) "Drop-off" else "Arrives",
+                    end?.spoken().orEmpty(),
+                    "Optional",
+                    if (ordered) null else "Ends before it starts",
+                    onClick = { picking = BookingDate.END },
+                    Modifier.weight(1f),
+                    onClear = { end = null },
+                )
+            }
         }
         if (!stay) {
             Row(horizontalArrangement = Arrangement.spacedBy(Space.sibling)) {
@@ -297,7 +313,7 @@ fun BookingFormSheet(
                 }
             }
         }
-        AppButton("Save", Modifier.fillMaxWidth(), ButtonKind.PRIMARY, enabled = title.isNotBlank() && startOk && endOk && ordered) {
+        AppButton("Save", Modifier.fillMaxWidth(), ButtonKind.PRIMARY, enabled = title.isNotBlank() && begins != null && ordered) {
             val parsed = ParsedReservation(
                 type = type,
                 bookingStatus = BookingStatus.CONFIRMED,
@@ -312,11 +328,21 @@ fun BookingFormSheet(
             onDismiss()
         }
     }
-    picking?.let { target ->
-        val current = if (target == BookingDate.START) start else end
-        DateSheet(typedDate(current), onDismiss = { picking = null }) { day ->
-            val written = DateText.keepingTime(current, day)
-            if (target == BookingDate.START) start = written else end = written
+    if (stay && pickingRange) {
+        DateRangeSheet(begins?.date, finishes?.date, onDismiss = { pickingRange = false }) { checkIn, checkOut ->
+            start = checkIn?.let { WallTime.date(it, start?.timezone) }
+            end = checkOut?.let { WallTime.date(it, end?.timezone) }
+        }
+    }
+    if (!stay) {
+        picking?.let { target ->
+            DateTimeSheet(
+                if (target == BookingDate.START) start else end,
+                defaultTimed = true,
+                onDismiss = { picking = null },
+            ) { picked ->
+                if (target == BookingDate.START) start = picked else end = picked
+            }
         }
     }
 }
@@ -358,10 +384,4 @@ private val ENTERABLE = listOf(
     ReservationType.FLIGHT, ReservationType.RAIL, ReservationType.BUS,
     ReservationType.FERRY, ReservationType.LODGING, ReservationType.CAR,
 )
-private fun Reservation.editText(field: EditableField): String = when (field) {
-    EditableField.START -> parsed.start?.usText().orEmpty()
-    EditableField.END -> parsed.end?.usText().orEmpty()
-    else -> valueOf(field)
-}
 
-private const val TIME_HINT = "11/21/26 8:00am"

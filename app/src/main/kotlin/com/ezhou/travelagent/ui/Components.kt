@@ -24,13 +24,22 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDefaults
+import androidx.compose.material3.DateRangePicker
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.TimeInput
+import androidx.compose.material3.TimePickerDefaults
 import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.rememberDateRangePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -56,7 +65,9 @@ import java.time.LocalDate
 import java.time.ZoneOffset
 import java.util.Locale
 import ledger.ItemResult
+import ledger.Precision
 import ledger.ReservationType
+import ledger.WallTime
 
 @Composable
 fun TopBar(title: String, onBack: (() -> Unit)? = null, actions: @Composable RowScope.() -> Unit = {}) {
@@ -305,8 +316,44 @@ fun Field(
 }
 
 @Composable
-fun DateButton(onClick: () -> Unit) {
-    IconAction(R.drawable.ic_calendar, "Choose date", onClick = onClick)
+fun PickField(
+    label: String,
+    text: String,
+    placeholder: String,
+    error: String?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    onClear: (() -> Unit)? = null,
+) {
+    val shape = RoundedCornerShape(Radius.control)
+    val clear = onClear?.takeIf { text.isNotBlank() }
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.tight)) {
+        Text(label.uppercase(Locale.ROOT), style = Ink.type.eyebrow, color = Ink.colors.faint)
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = Space.touch)
+                .clip(shape)
+                .background(Ink.colors.card, shape)
+                .border(1.dp, if (error == null) Ink.colors.borderStrong else Ink.colors.danger, shape),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier.weight(1f).heightIn(min = Space.touch)
+                    .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
+                    .padding(start = 10.dp, end = if (clear == null) 10.dp else 0.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Text(
+                    if (text.isBlank()) placeholder else text,
+                    style = Ink.type.mono,
+                    color = if (text.isBlank()) Ink.colors.faint else Ink.colors.heading,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (clear != null) IconAction(R.drawable.ic_x, "Clear", onClick = clear)
+        }
+        if (error != null) Text(error, style = Ink.type.bodySmall, color = Ink.colors.textDanger)
+    }
 }
 
 /**
@@ -317,12 +364,28 @@ private fun LocalDate.toPickerMillis(): Long = atStartOfDay(ZoneOffset.UTC).toIn
 
 private fun pickerDate(millis: Long): LocalDate = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate()
 
+/** The range picker throws when the end falls before the start. */
+private fun rangeMillis(start: LocalDate?, end: LocalDate?): Pair<Long?, Long?> {
+    val from = start?.toPickerMillis()
+    val to = end?.toPickerMillis()
+    return if (from != null && to != null && to < from) Pair(to, from) else Pair(from, to)
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DateSheet(initial: LocalDate, onDismiss: () -> Unit, onPick: (LocalDate) -> Unit) {
-    val state = rememberDatePickerState(initialSelectedDateMillis = initial.toPickerMillis())
-    Sheet("Date", onDismiss) {
-        DatePicker(
+fun DateRangeSheet(
+    start: LocalDate?,
+    end: LocalDate?,
+    onDismiss: () -> Unit,
+    onPick: (LocalDate?, LocalDate?) -> Unit,
+) {
+    val (startMillis, endMillis) = rangeMillis(start, end)
+    val state = rememberDateRangePickerState(
+        initialSelectedStartDateMillis = startMillis,
+        initialSelectedEndDateMillis = endMillis,
+    )
+    Sheet("Dates", onDismiss) {
+        DateRangePicker(
             state = state,
             modifier = Modifier.fillMaxWidth().height(512.dp),
             colors = datePickerColors(),
@@ -334,9 +397,68 @@ fun DateSheet(initial: LocalDate, onDismiss: () -> Unit, onPick: (LocalDate) -> 
             "Done",
             Modifier.fillMaxWidth(),
             ButtonKind.PRIMARY,
-            enabled = state.selectedDateMillis != null,
+            enabled = state.selectedStartDateMillis != null,
         ) {
-            state.selectedDateMillis?.let { onPick(pickerDate(it)) }
+            onPick(
+                state.selectedStartDateMillis?.let(::pickerDate),
+                state.selectedEndDateMillis?.let(::pickerDate),
+            )
+            onDismiss()
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DateTimeSheet(
+    initial: WallTime?,
+    defaultTimed: Boolean,
+    onDismiss: () -> Unit,
+    onPick: (WallTime) -> Unit,
+) {
+    val withTimeAtOpen = when (initial?.precision) {
+        Precision.DATETIME -> true
+        Precision.DATE -> false
+        null -> defaultTimed
+    }
+    var withTime by remember { mutableStateOf(withTimeAtOpen) }
+    val dateState = rememberDatePickerState(initialSelectedDateMillis = initial?.date?.toPickerMillis())
+    val seeded = initial?.takeIf { it.precision == Precision.DATETIME }
+    val timeState = rememberTimePickerState(
+        initialHour = seeded?.value?.hour ?: 8,
+        initialMinute = seeded?.value?.minute ?: 0,
+        is24Hour = false,
+    )
+    Sheet("Date", onDismiss) {
+        DatePicker(
+            state = dateState,
+            modifier = Modifier.fillMaxWidth().height(512.dp),
+            colors = datePickerColors(),
+            title = null,
+            headline = null,
+            showModeToggle = false,
+        )
+        Segmented(listOf("Date only", "With time"), if (withTime) 1 else 0) { withTime = it == 1 }
+        if (withTime) {
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                TimeInput(state = timeState, colors = timeInputColors())
+            }
+        }
+        AppButton(
+            "Done",
+            Modifier.fillMaxWidth(),
+            ButtonKind.PRIMARY,
+            enabled = dateState.selectedDateMillis != null,
+        ) {
+            val millis = dateState.selectedDateMillis ?: return@AppButton
+            val day = pickerDate(millis)
+            val zone = initial?.timezone
+            val picked = if (withTime) {
+                WallTime.dateTime(day.atTime(timeState.hour, timeState.minute), zone)
+            } else {
+                WallTime.date(day, zone)
+            }
+            onPick(picked)
             onDismiss()
         }
     }
@@ -369,6 +491,25 @@ private fun datePickerColors() = DatePickerDefaults.colors(
     dayInSelectionRangeContentColor = Ink.colors.heading,
     dayInSelectionRangeContainerColor = Ink.colors.tintSoft,
     dividerColor = Ink.colors.borderSubtle,
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun timeInputColors() = TimePickerDefaults.colors(
+    clockDialColor = Ink.colors.bgSunken,
+    clockDialSelectedContentColor = Ink.colors.onAccent,
+    clockDialUnselectedContentColor = Ink.colors.heading,
+    selectorColor = Ink.colors.accent,
+    containerColor = Ink.colors.raised,
+    periodSelectorBorderColor = Ink.colors.borderStrong,
+    periodSelectorSelectedContainerColor = Ink.colors.accent,
+    periodSelectorUnselectedContainerColor = Ink.colors.bgSunken,
+    periodSelectorSelectedContentColor = Ink.colors.onAccent,
+    periodSelectorUnselectedContentColor = Ink.colors.heading,
+    timeSelectorSelectedContainerColor = Ink.colors.accent,
+    timeSelectorUnselectedContainerColor = Ink.colors.bgSunken,
+    timeSelectorSelectedContentColor = Ink.colors.onAccent,
+    timeSelectorUnselectedContentColor = Ink.colors.heading,
 )
 
 /** A bottom sheet sized to what it carries. Phone surfaces raise this, never a dialog. */
