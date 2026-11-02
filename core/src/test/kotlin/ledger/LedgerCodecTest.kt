@@ -16,6 +16,7 @@ class LedgerCodecTest {
             notes = "train week",
             marks = mapOf(ChecklistItem.GETTING_AROUND to Mark(Mark.Kind.NOT_NEEDED, "walking")),
             customItems = listOf(CustomItem("c1", "passport", done = true)),
+            holiday = "thanksgiving:2026",
         )
         val row = reservation(
             flight().copy(
@@ -32,7 +33,16 @@ class LedgerCodecTest {
             edits = mapOf(EditableField.TITLE to "Hello", EditableField.CONFIRMATION to "ZZZ"),
         )
         val ledger = Ledger(
-            settings = Settings(homePlaces = listOf("Chicago", "ORD"), regions = listOf(Region("Pacific Northwest", listOf("SEA", "PDX")))),
+            settings = Settings(
+                homePlaces = listOf("Chicago", "ORD"),
+                regions = listOf(Region("Pacific Northwest", listOf("SEA", "PDX"))),
+                holidays = listOf(
+                    Holiday.builtIns.single { it.id == "thanksgiving" }.copy(destination = "Portland"),
+                    Holiday("holiday_fixed", "Leap", HolidayDate.Fixed(2, 29), on = false, weekendSide = WeekendSide.AFTER),
+                    Holiday("holiday_lunar", "Dragon Boat", HolidayDate.Lunar(5, 5), destination = "Taipei"),
+                    Holiday("holiday_last", "Last Monday", HolidayDate.NthWeekday(5, 1, -1)),
+                ),
+            ),
             trips = listOf(planned),
             reservations = listOf(row),
             unread = listOf(
@@ -47,9 +57,15 @@ class LedgerCodecTest {
             ),
             ignoredSenders = setOf("spam.example"),
             keptApart = setOf(keptApartKey(row.reservationId, "reservation_other")),
+            skippedHolidays = setOf("mid-autumn:2026", "christmas:2025"),
         )
 
-        assertEquals(ledger, LedgerCodec.decode(LedgerCodec.encode(ledger)))
+        val encoded = LedgerCodec.encode(ledger)
+        assertTrue(encoded.contains("\"type\": \"fixed\""))
+        assertTrue(encoded.contains("\"type\": \"weekday\""))
+        assertTrue(encoded.contains("\"type\": \"lunar\""))
+        assertTrue(encoded.contains("\"weekday\": 4"))
+        assertEquals(ledger, LedgerCodec.decode(encoded))
     }
 
     @Test
@@ -91,6 +107,31 @@ class LedgerCodecTest {
         assertFalse(without.contains("placeAliases"))
         val decoded = LedgerCodec.decode(without)
         assertEquals(emptyList(), decoded.settings.placeAliases)
+        assertEquals(listOf("ORD"), decoded.settings.homePlaces)
+    }
+
+    @Test
+    fun `a ledger saved before holidays loads the built ins on`() {
+        val encoded = LedgerCodec.encode(
+            Ledger(
+                settings = Settings(homePlaces = listOf("ORD")),
+                trips = listOf(trip(name = "Tokyo").copy(id = "trip_fixed")),
+            ),
+        )
+        val legacy = encoded
+            .replace(Regex(""",\s*"holidays"\s*:\s*\[[\s\S]*?]"""), "")
+            .replace(Regex(""",\s*"skippedHolidays"\s*:\s*\[[\s\S]*?]"""), "")
+            .replace(Regex(""",\s*"holiday"\s*:\s*null"""), "")
+        assertFalse(legacy.contains("\"holidays\""))
+        assertFalse(legacy.contains("\"skippedHolidays\""))
+        assertFalse(legacy.contains("\"holiday\""))
+
+        val decoded = LedgerCodec.decode(legacy)
+        assertEquals(Holiday.builtIns, decoded.settings.holidays)
+        assertTrue(decoded.settings.holidays.all { it.on })
+        assertEquals(listOf("thanksgiving", "christmas", "lunar-new-year", "mid-autumn"), decoded.settings.holidays.map { it.id })
+        assertEquals(emptySet(), decoded.skippedHolidays)
+        assertEquals(null, decoded.trips.single().holiday)
         assertEquals(listOf("ORD"), decoded.settings.homePlaces)
     }
 

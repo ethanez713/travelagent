@@ -57,6 +57,7 @@ data class Settings(
     val placeAliases: List<PlaceAlias> = emptyList(),
     /** Id of the spreadsheet the app created for export, or null before the first one. */
     val exportSheetId: String? = null,
+    val holidays: List<Holiday> = Holiday.builtIns,
 )
 
 /** Places you move between without booking anything — codes or city names. */
@@ -86,6 +87,8 @@ data class Ledger(
     /** "idA|idB", ids sorted. */
     val keptApart: Set<String> = emptySet(),
     val lastScan: ScanNews? = null,
+    /** Occurrence keys (`holidayId:year`). */
+    val skippedHolidays: Set<String> = emptySet(),
 )
 
 fun keptApartKey(a: String, b: String): String = if (a <= b) "$a|$b" else "$b|$a"

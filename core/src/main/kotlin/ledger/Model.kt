@@ -224,6 +224,8 @@ data class Trip(
     val destination: String? = null,
     val marks: Map<ChecklistItem, Mark> = emptyMap(),
     val customItems: List<CustomItem> = emptyList(),
+    /** Occurrence key (`holidayId:year`), or null. */
+    val holiday: String? = null,
 ) {
     val plannedSpan: ClosedRange<LocalDate>? get() {
         val from = plannedStart ?: return null
