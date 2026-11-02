@@ -9,15 +9,17 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import java.time.LocalDate
 import ledger.Actions
 import ledger.Filing
+import ledger.HolidayDrafts
 import ledger.Ledger
 import ledger.UnreadMail
 import ledger.headline
 import ledger.usWhen
 
 @Composable
-fun HiddenScreen(ledger: Ledger, act: Act, onBack: () -> Unit) {
+fun HiddenScreen(ledger: Ledger, today: LocalDate, act: Act, onBack: () -> Unit) {
     val notMine = ledger.reservations
         .filter { it.filing == Filing.NOT_MINE }
         .sortedWith(compareBy({ it.effective().dateSpan?.start == null }, { it.effective().dateSpan?.start }, { it.reservationId }))
@@ -25,7 +27,8 @@ fun HiddenScreen(ledger: Ledger, act: Act, onBack: () -> Unit) {
     val dismissed = ledger.unread
         .filter { it.state == UnreadMail.State.DISMISSED }
         .sortedByDescending { it.receivedAt }
-    val empty = notMine.isEmpty() && senders.isEmpty() && dismissed.isEmpty()
+    val skipped = HolidayDrafts.skipped(ledger.settings.holidays, ledger.skippedHolidays, today)
+    val empty = notMine.isEmpty() && senders.isEmpty() && dismissed.isEmpty() && skipped.isEmpty()
 
     Column(Modifier.fillMaxSize()) {
         TopBar("Hidden", onBack)
@@ -74,6 +77,21 @@ fun HiddenScreen(ledger: Ledger, act: Act, onBack: () -> Unit) {
                                 meta = mail.receivedAt.receivedDate(),
                                 trailing = { Restore() },
                                 onClick = { act { Actions.restoreDismissed(it, mail.messageKey) } },
+                            )
+                        }
+                    }
+                }
+            }
+            if (skipped.isNotEmpty()) {
+                item { Eyebrow("Skipped holidays", skipped.size) }
+                item {
+                    PaperCard {
+                        skipped.forEach { row ->
+                            ListRow(
+                                title = row.holiday.name,
+                                meta = row.date.spoken(),
+                                trailing = { Restore() },
+                                onClick = { act { Actions.restoreHoliday(it, row.key) } },
                             )
                         }
                     }

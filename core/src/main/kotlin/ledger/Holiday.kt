@@ -124,6 +124,22 @@ object HolidayDrafts {
         }
         return found
     }
+
+    data class Skipped(val key: String, val holiday: Holiday, val date: LocalDate)
+
+    /** Skipped keys whose block ends on or after [today], earliest first. An unknown id is left out. */
+    fun skipped(holidays: List<Holiday>, skipped: Set<String>, today: LocalDate): List<Skipped> {
+        val byId = holidays.associateBy { it.id }
+        return skipped.mapNotNull { key ->
+            val split = key.lastIndexOf(':')
+            if (split <= 0) return@mapNotNull null
+            val holiday = byId[key.substring(0, split)] ?: return@mapNotNull null
+            val year = key.substring(split + 1).toIntOrNull() ?: return@mapNotNull null
+            val date = holiday.occurrence(year) ?: return@mapNotNull null
+            if (holidayBlock(date, holiday.weekendSide).endInclusive < today) return@mapNotNull null
+            Skipped(key, holiday, date)
+        }.sortedWith(compareBy({ it.date }, { it.key }))
+    }
 }
 
 private fun gregorian(year: Int, month: Int, day: Int): LocalDate? {

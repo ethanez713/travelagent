@@ -36,6 +36,7 @@ private sealed interface TripSheet {
     data object Menu : TripSheet
     data object SuggestionMenu : TripSheet
     data object KeepNamed : TripSheet
+    data object Plan : TripSheet
     data object Edit : TripSheet
     data object AddItem : TripSheet
     data class AddBooking(val startAs: ReservationType) : TripSheet
@@ -55,7 +56,7 @@ fun TripScreen(
 
     Column(Modifier.fillMaxSize()) {
         TopBar(view.trip.displayName, onBack) {
-            IconAction(R.drawable.ic_ellipsis, "Trip actions") {
+            if (!view.draft) IconAction(R.drawable.ic_ellipsis, "Trip actions") {
                 sheet = if (view.suggested) TripSheet.SuggestionMenu else TripSheet.Menu
             }
         }
@@ -69,8 +70,9 @@ fun TripScreen(
                     Value(view.longDateLine(), Ink.colors.body)
                     val facts = listOfNotNull(
                         view.trip.destination?.takeIf { it.isNotBlank() },
-                        if (view.total > 0) "${view.done} of ${view.total} steps done" else null,
+                        if (!view.draft && view.total > 0) "${view.done} of ${view.total} steps done" else null,
                         if (view.suggested) "suggested from your bookings" else null,
+                        if (view.draft) "Draft for ${view.trip.name}" else null,
                     )
                     if (facts.isNotEmpty()) Value(facts.joinToString(" · "))
                 }
@@ -82,9 +84,20 @@ fun TripScreen(
                     }
                 }
             }
+            if (view.draft) {
+                item {
+                    AppButton("Plan trip", Modifier.fillMaxWidth(), ButtonKind.PRIMARY) { sheet = TripSheet.Plan }
+                }
+                item {
+                    AppButton("Skip this year", Modifier.fillMaxWidth()) {
+                        act { Actions.skipHoliday(it, view.trip.holiday!!) }
+                        onBack()
+                    }
+                }
+            }
 
-            item { Eyebrow("Checklist") }
-            item {
+            if (!view.draft) item { Eyebrow("Checklist") }
+            if (!view.draft) item {
                 PaperCard(tentative = view.suggested) {
                     if (view.checklist.items.isEmpty()) {
                         Text("Add dates or a booking to start the checklist.", style = Ink.type.bodySmall, color = Ink.colors.muted)
@@ -124,15 +137,20 @@ fun TripScreen(
                                     if (booking.outsideTrip(view.start, view.end)) Tag("outside trip dates")
                                     Text("Add", style = Ink.type.control, color = Ink.colors.textAccent)
                                 },
-                                onClick = { act { Actions.file(it, booking.reservationId, tripId) } },
+                                onClick = {
+                                    act { ledger ->
+                                        val ready = if (view.draft) Actions.planDraft(ledger, view.trip) else ledger
+                                        Actions.file(ready, booking.reservationId, tripId)
+                                    }
+                                },
                             )
                         }
                     }
                 }
             }
 
-            item { Eyebrow("Bookings", view.members.count { it.standing == null }) }
-            item {
+            if (!view.draft) item { Eyebrow("Bookings", view.members.count { it.standing == null }) }
+            if (!view.draft) item {
                 PaperCard(tentative = view.suggested) {
                     if (view.members.isEmpty()) {
                         Text("Nothing booked yet.", style = Ink.type.bodySmall, color = Ink.colors.muted)
@@ -176,6 +194,7 @@ fun TripScreen(
                 onAdd = { sheet = TripSheet.AddBooking(it) },
             ) { sheet = null }
         }
+        TripSheet.Plan -> TripFormSheet(view.trip, act, draft = true) { sheet = null }
         TripSheet.Edit -> TripFormSheet(view.trip, act) { sheet = null }
         TripSheet.AddItem -> AddItemSheet(tripId, act) { sheet = null }
         is TripSheet.AddBooking -> BookingFormSheet(

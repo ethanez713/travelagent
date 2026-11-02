@@ -52,6 +52,7 @@ private sealed interface HomeSheet {
     data class Flagged(val key: String) : HomeSheet
     data class Pending(val trip: String) : HomeSheet
     data class AddBooking(val trip: String, val startAs: ReservationType) : HomeSheet
+    data class Plan(val trip: String) : HomeSheet
     data object NewTrip : HomeSheet
 }
 
@@ -186,6 +187,8 @@ fun HomeScreen(
                     onItem = { item -> if (view.suggested) onTrip(view.key) else sheet = HomeSheet.Item(view.key, item.id) },
                     onKeep = { act { Actions.acceptSuggestion(it, view.suggestion()) } },
                     onPending = { sheet = HomeSheet.Pending(view.key) },
+                    onPlan = { sheet = HomeSheet.Plan(view.key) },
+                    onSkip = { act { Actions.skipHoliday(it, view.trip.holiday!!) } },
                 )
             }
 
@@ -226,6 +229,10 @@ fun HomeScreen(
     when (val open = sheet) {
         null -> Unit
         HomeSheet.NewTrip -> TripFormSheet(null, act) { sheet = null }
+        is HomeSheet.Plan -> {
+            val view = dashboard.trip(open.trip)?.takeIf { it.draft }
+            if (view == null) sheet = null else TripFormSheet(view.trip, act, draft = true) { sheet = null }
+        }
         is HomeSheet.Pending -> {
             val view = dashboard.trip(open.trip)?.takeIf { it.pending.isNotEmpty() }
             if (view == null) sheet = null else PendingSheet(view, act) { sheet = null }
@@ -250,7 +257,7 @@ fun HomeScreen(
             if (entry == null) sheet = null
             else SortSheet(
                 item = entry,
-                trips = (dashboard.upcoming + dashboard.past).filter { !it.suggested },
+                trips = (dashboard.upcoming + dashboard.past).filter { !it.suggested && !it.draft },
                 suggestionFor = { trip -> dashboard.upcoming.firstOrNull { it.suggested && it.trip.id == trip.id } },
                 act = act,
                 onBooking = { sheet = null; onBooking(it) },
@@ -261,7 +268,7 @@ fun HomeScreen(
             if (mail == null) sheet = null
             else BookingFormSheet(
                 // A booking for a trip already over needs no choosing: the past files itself.
-                trips = dashboard.upcoming.filter { !it.suggested },
+                trips = dashboard.upcoming.filter { !it.suggested && !it.draft },
                 tripId = null,
                 prefill = mail,
                 act = act,
@@ -310,11 +317,13 @@ private fun TripCard(
     onItem: (ItemResult) -> Unit,
     onKeep: () -> Unit,
     onPending: () -> Unit,
+    onPlan: () -> Unit,
+    onSkip: () -> Unit,
 ) {
     val open = view.checklist.items.filter { it.isOpen }
     val finished = view.checklist.items.filter { !it.isOpen }
     var doneOpen by rememberSaveable(view.key) { mutableStateOf(false) }
-    PaperCard(tentative = view.suggested) {
+    PaperCard(tentative = view.suggested || view.draft) {
         Column(
             Modifier.fillMaxWidth().clickable(onClick = onOpen).heightIn(min = Space.touch),
             verticalArrangement = Arrangement.spacedBy(Space.tight, Alignment.CenterVertically),
@@ -329,7 +338,8 @@ private fun TripCard(
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (view.suggested) Tag("suggested")
-                if (view.total > 0) Value("${view.done} of ${view.total}", Ink.colors.body)
+                if (view.draft) Tag("draft")
+                if (view.total > 0 && !view.draft) Value("${view.done} of ${view.total}", Ink.colors.body)
             }
             val months = view.monthsOut(today)
             Row(
@@ -342,8 +352,16 @@ private fun TripCard(
                     if (months != null) MonthBadge(until, months) else Value(until)
                 }
             }
+            val where = view.trip.destination?.takeIf { view.draft && it.isNotBlank() }
+            if (where != null) Value(where)
         }
-        open.forEach { item ->
+        if (view.draft) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.sibling)) {
+                AppButton("Plan trip", Modifier.weight(1f), ButtonKind.PRIMARY, onClick = onPlan)
+                AppButton("Skip", Modifier.weight(1f), onClick = onSkip)
+            }
+        }
+        if (!view.draft) open.forEach { item ->
             ListRow(
                 title = item.title,
                 leading = { StateMark(item.state) },
@@ -365,7 +383,7 @@ private fun TripCard(
                 )
             }
         }
-        if (finished.isNotEmpty()) {
+        if (!view.draft && finished.isNotEmpty()) {
             Eyebrow("Done", finished.size, expanded = doneOpen) { doneOpen = !doneOpen }
             if (doneOpen) {
                 finished.forEach { item ->

@@ -22,6 +22,7 @@ import java.time.LocalDate
 import kotlinx.coroutines.launch
 import ledger.Dashboard
 import ledger.Filing
+import ledger.HolidayDrafts
 import ledger.Ledger
 import ledger.PlaceDirectory
 import ledger.UnreadMail
@@ -89,14 +90,14 @@ fun App(email: String, repository: LedgerRepository, onReconnect: () -> Unit) {
                 else BookingScreen(
                     reservation = reservation,
                     replacement = ledger.reservations.firstOrNull { it.reservationId == reservation.supersededBy },
-                    trips = (dashboard.upcoming + dashboard.past).filter { !it.suggested },
+                    trips = (dashboard.upcoming + dashboard.past).filter { !it.suggested && !it.draft },
                     act = act,
                     onBack = back,
                 )
             }
             Screen.Unread -> UnreadScreen(
                 unread = dashboard.unread,
-                trips = dashboard.upcoming.filter { !it.suggested },
+                trips = dashboard.upcoming.filter { !it.suggested && !it.draft },
                 act = act,
                 onBack = back,
             )
@@ -108,16 +109,17 @@ fun App(email: String, repository: LedgerRepository, onReconnect: () -> Unit) {
                 lastScan = ledger.lastScan,
                 act = act,
                 onReconnect = onReconnect,
-                hiddenCount = hiddenCount(ledger),
+                hiddenCount = hiddenCount(ledger, today),
                 onHidden = { stack += Screen.Hidden },
                 onBack = back,
             )
-            Screen.Hidden -> HiddenScreen(ledger = ledger, act = act, onBack = back)
+            Screen.Hidden -> HiddenScreen(ledger = ledger, today = today, act = act, onBack = back)
         }
     }
 }
 
-private fun hiddenCount(ledger: Ledger): Int =
+private fun hiddenCount(ledger: Ledger, today: LocalDate): Int =
     ledger.reservations.count { it.filing == Filing.NOT_MINE } +
         ledger.ignoredSenders.size +
-        ledger.unread.count { it.state == UnreadMail.State.DISMISSED }
+        ledger.unread.count { it.state == UnreadMail.State.DISMISSED } +
+        HolidayDrafts.skipped(ledger.settings.holidays, ledger.skippedHolidays, today).size

@@ -120,7 +120,7 @@ private fun Pill(span: CalendarSpan, past: Boolean, modifier: Modifier, onClick:
         bottomEnd = if (span.endsHere) Radius.row else open,
     )
     val outline = Ink.colors.borderStrong
-    val tentative = span.trip.suggested
+    val tentative = span.trip.suggested || span.trip.draft
     Box(modifier.height(LANE).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
         Box(
             Modifier.fillMaxWidth().height(20.dp)

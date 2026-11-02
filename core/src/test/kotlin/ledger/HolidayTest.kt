@@ -190,6 +190,56 @@ class HolidayTest {
     }
 
     @Test
+    fun `skipped lists open blocks by date and ignores a key it cannot place`() {
+        val leap = Holiday("leap", "Leap day", HolidayDate.Fixed(2, 29))
+        val today = LocalDate.parse("2026-12-28")
+        val listed = HolidayDrafts.skipped(
+            Holiday.builtIns + leap,
+            setOf(
+                "christmas:2026",
+                "christmas:2027",
+                "mid-autumn:2027",
+                "thanksgiving:2026",
+                "no-such:2026",
+                "thanksgiving",
+                "leap:2026",
+            ),
+            today,
+        )
+        assertEquals(listOf("mid-autumn:2027", "christmas:2027"), listed.map { it.key })
+        assertEquals(
+            listOf(LocalDate.parse("2027-09-15"), LocalDate.parse("2027-12-25")),
+            listed.map { it.date },
+        )
+        assertEquals("Christmas", listed.last().holiday.name)
+
+        // December 27 is the last day of Christmas 2026's block, so the key still belongs here.
+        assertEquals(
+            "christmas:2026",
+            HolidayDrafts.skipped(Holiday.builtIns, setOf("christmas:2026"), LocalDate.parse("2026-12-27")).single().key,
+        )
+
+        // The year is the segment after the last colon, so an id may itself contain one.
+        val odd = Holiday("a:b", "Odd", HolidayDate.Fixed(1, 1))
+        val placed = HolidayDrafts.skipped(listOf(odd), setOf("a:b:2026"), LocalDate.parse("2026-01-01"))
+        assertEquals("a:b:2026", placed.single().key)
+        assertEquals("Odd", placed.single().holiday.name)
+        assertEquals(LocalDate.parse("2026-01-01"), placed.single().date)
+    }
+
+    @Test
+    fun `skipped uses the block's end, so the weekend side can keep a day that has passed`() {
+        val today = LocalDate.parse("2027-12-27")
+        val after = builtIn("christmas").copy(weekendSide = WeekendSide.AFTER)
+        assertEquals(
+            "christmas:2027",
+            HolidayDrafts.skipped(listOf(after), setOf("christmas:2027"), today).single().key,
+        )
+        val before = after.copy(weekendSide = WeekendSide.BEFORE)
+        assertTrue(HolidayDrafts.skipped(listOf(before), setOf("christmas:2027"), today).isEmpty())
+    }
+
+    @Test
     fun `a new holiday id is a ulid with the holiday prefix`() {
         val id = Holiday.newId()
         assertTrue(id.matches(Regex("holiday_[0-9A-HJ-KMNP-TV-Z]{26}")))

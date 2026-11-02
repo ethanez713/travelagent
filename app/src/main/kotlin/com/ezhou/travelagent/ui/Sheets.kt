@@ -131,15 +131,22 @@ private val ChecklistItem.settledBy: ReservationType
         ChecklistItem.GETTING_THERE, ChecklistItem.GETTING_BACK, ChecklistItem.CONNECTIONS -> ReservationType.FLIGHT
     }
 
-/** Creates a trip, or with [existing] edits it. */
+/** Creates a trip, edits a stored one, or plans a [draft]. */
 @Composable
-fun TripFormSheet(existing: Trip?, act: Act, onDismiss: () -> Unit) {
+fun TripFormSheet(existing: Trip?, act: Act, draft: Boolean = false, onDismiss: () -> Unit) {
     var name by remember { mutableStateOf(existing?.name.orEmpty()) }
     var from by remember { mutableStateOf(existing?.plannedStart) }
     var to by remember { mutableStateOf(existing?.plannedEnd) }
     var destination by remember { mutableStateOf(existing?.destination.orEmpty()) }
     var picking by remember { mutableStateOf(false) }
-    Sheet(if (existing == null) "New trip" else "Edit trip", onDismiss) {
+    Sheet(
+        when {
+            draft -> "Plan ${existing?.name.orEmpty()}"
+            existing == null -> "New trip"
+            else -> "Edit trip"
+        },
+        onDismiss,
+    ) {
         Field("Name", name, { name = it }, placeholder = "Thanksgiving in Portland")
         PickField(
             "Dates",
@@ -158,11 +165,13 @@ fun TripFormSheet(existing: Trip?, act: Act, onDismiss: () -> Unit) {
         ) {
             val where = destination.trim().takeIf { it.isNotEmpty() }
             act { ledger ->
-                if (existing == null) Actions.createTrip(ledger, name.trim(), from, to, where)
-                else Actions.updateTrip(
-                    ledger,
-                    existing.copy(name = name.trim(), plannedStart = from, plannedEnd = to, destination = where),
-                )
+                val edited = existing?.copy(name = name.trim(), plannedStart = from, plannedEnd = to, destination = where)
+                when {
+                    edited == null -> Actions.createTrip(ledger, name.trim(), from, to, where)
+                    // A draft is not in the ledger yet, so updateTrip would leave it unstored.
+                    draft -> Actions.planDraft(ledger, edited)
+                    else -> Actions.updateTrip(ledger, edited)
+                }
             }
             onDismiss()
         }
@@ -175,24 +184,32 @@ fun TripFormSheet(existing: Trip?, act: Act, onDismiss: () -> Unit) {
     }
 }
 
-/** The bookings waiting to join a stored trip. */
+/** The bookings waiting to join a trip. Filing a draft plans it first, so the trip id names a stored trip. */
 @Composable
 fun PendingSheet(view: TripView, act: Act, onDismiss: () -> Unit) {
-    val tripId = view.trip.id
-    Sheet("Add to ${view.trip.displayName}", onDismiss) {
+    val trip = view.trip
+    Sheet("Add to ${trip.displayName}", onDismiss) {
         view.pending.forEach { booking ->
             ListRow(
                 title = booking.headline(),
                 leading = { Glyph(typeIcon(booking.effective().type)) },
                 meta = booking.usWhen(),
                 trailing = { Text("Add", style = Ink.type.control, color = Ink.colors.textAccent) },
-                onClick = { act { Actions.file(it, booking.reservationId, tripId) } },
+                onClick = {
+                    act { ledger ->
+                        val ready = if (view.draft) Actions.planDraft(ledger, trip) else ledger
+                        Actions.file(ready, booking.reservationId, trip.id)
+                    }
+                },
             )
         }
         if (view.pending.size > 1) {
             AppButton("Add all ${view.pending.size}", Modifier.fillMaxWidth(), ButtonKind.PRIMARY) {
                 val ids = view.pending.map { it.reservationId }
-                act { ledger -> ids.fold(ledger) { next, id -> Actions.file(next, id, tripId) } }
+                act { ledger ->
+                    val ready = if (view.draft) Actions.planDraft(ledger, trip) else ledger
+                    ids.fold(ready) { next, id -> Actions.file(next, id, trip.id) }
+                }
                 onDismiss()
             }
         }
@@ -256,7 +273,10 @@ private fun FileSheet(
                     ) {
                         act { ledger ->
                             if (suggested != null) Actions.acceptSuggestion(ledger, suggested.suggestion())
-                            else Actions.file(ledger, id, proposed.id)
+                            else {
+                                val ready = if (item.proposedIsDraft) Actions.planDraft(ledger, proposed) else ledger
+                                Actions.file(ready, id, proposed.id)
+                            }
                         }
                         onDismiss()
                     }
