@@ -16,6 +16,7 @@ class ActionsTest {
         val result = Actions.deleteTrip(Ledger(trips = listOf(planned), reservations = listOf(row)), planned.id)
 
         assertTrue(result.trips.isEmpty())
+        assertTrue(result.skippedHolidays.isEmpty())
         assertNull(result.reservations.single().tripId)
         assertEquals(Filing.INBOX, result.reservations.single().filing)
     }
@@ -150,7 +151,7 @@ class ActionsTest {
         ).copy(tripId = planned.id, filing = Filing.FILED)
         val deleted = Actions.deleteTrip(
             Ledger(
-                settings = Settings(homePlaces = listOf("Chicago")),
+                settings = Settings(homePlaces = listOf("Chicago"), holidays = emptyList()),
                 trips = listOf(planned),
                 reservations = listOf(row),
             ),
@@ -209,4 +210,41 @@ class ActionsTest {
         assertFalse(kept.reservations.single().loose)
         assertEquals("2026-11 Portland", Actions.acceptSuggestion(ledger, suggestion).trips.single().name)
     }
+
+    @Test
+    fun `planning a draft stores it once, and planning it again replaces that trip`() {
+        val today = LocalDate.parse("2026-11-02")
+        val draft = thanksgivingDraft()
+        val other = trip(name = "Tokyo")
+        val once = Actions.planDraft(Ledger(trips = listOf(other)), draft)
+        val twice = Actions.planDraft(once, draft)
+
+        assertEquals(listOf(other, draft), once.trips)
+        assertEquals(once, twice)
+        val renamed = Actions.planDraft(once, draft.copy(name = "Friendsgiving"))
+        assertEquals(listOf(other.id, draft.id), renamed.trips.map { it.id })
+        assertEquals("Friendsgiving", renamed.trips.single { it.id == draft.id }.name)
+
+        val shown = Dashboard.of(once, today, PlaceDirectory.airports)
+        val stored = shown.upcoming.single { it.trip.id == draft.id }
+        assertFalse(stored.draft)
+        assertTrue(shown.upcoming.none { it.draft && it.trip.holiday == "thanksgiving:2026" })
+    }
+
+    @Test
+    fun `deleting a planned holiday trip does not bring the draft back`() {
+        val today = LocalDate.parse("2026-11-02")
+        val draft = thanksgivingDraft()
+        val deleted = Actions.deleteTrip(Actions.planDraft(Ledger(), draft), draft.id)
+
+        assertTrue(deleted.trips.isEmpty())
+        assertEquals(setOf("thanksgiving:2026"), deleted.skippedHolidays)
+        assertTrue(
+            Dashboard.of(deleted, today, PlaceDirectory.airports).upcoming.none { it.trip.holiday == "thanksgiving:2026" },
+        )
+    }
+
+    private fun thanksgivingDraft(): Trip = Dashboard.of(Ledger(), LocalDate.parse("2026-11-02"), PlaceDirectory.airports)
+        .upcoming.single { it.trip.holiday == "thanksgiving:2026" }
+        .trip
 }

@@ -40,7 +40,7 @@ class DashboardTest {
             "2026-08-02T00:00:00Z",
         )
         val ledger = Ledger(
-            settings = Settings(homePlaces = listOf("Chicago")),
+            settings = Settings(homePlaces = listOf("Chicago"), holidays = emptyList()),
             trips = listOf(upcoming, past),
             reservations = listOf(going, older, newer, inbox),
         )
@@ -56,6 +56,7 @@ class DashboardTest {
         assertEquals(inbox.reservationId, file.reservation.reservationId)
         assertEquals(upcoming.id, file.proposed?.id)
         assertFalse(file.proposedIsSuggested)
+        assertFalse(file.proposedIsDraft)
         assertEquals(listOf(inbox.reservationId), dashboard.upcoming.single().pending.map { it.reservationId })
         assertTrue(dashboard.toSort.all { it is InboxItem.Change })
         val change = dashboard.inbox.filterIsInstance<InboxItem.Change>().single()
@@ -88,7 +89,7 @@ class DashboardTest {
             "later",
         ).copy(tripId = november.id, filing = Filing.FILED)
         val ledger = Ledger(
-            settings = Settings(homePlaces = listOf("Chicago")),
+            settings = Settings(homePlaces = listOf("Chicago"), holidays = emptyList()),
             trips = listOf(march, november),
             reservations = listOf(oldFlight, laterFlight),
         )
@@ -118,7 +119,7 @@ class DashboardTest {
             "undated",
         )
         val ledger = Ledger(
-            settings = Settings(homePlaces = listOf("Chicago")),
+            settings = Settings(homePlaces = listOf("Chicago"), holidays = emptyList()),
             trips = listOf(august),
             reservations = listOf(out, back, undated),
         )
@@ -147,7 +148,7 @@ class DashboardTest {
             "m3",
         )
         val ledger = Ledger(
-            settings = Settings(homePlaces = listOf("Chicago")),
+            settings = Settings(homePlaces = listOf("Chicago"), holidays = emptyList()),
             reservations = listOf(yesterday, ending, undated),
         )
 
@@ -173,7 +174,7 @@ class DashboardTest {
                 from = "Portland (PDX)", to = "Chicago O'Hare (ORD)"),
             "back",
         )
-        val ledger = Ledger(settings = Settings(homePlaces = listOf("Chicago")), reservations = listOf(out, back))
+        val ledger = Ledger(settings = Settings(homePlaces = listOf("Chicago"), holidays = emptyList()), reservations = listOf(out, back))
 
         val dashboard = Dashboard.of(ledger, today, PlaceDirectory.airports)
 
@@ -194,7 +195,7 @@ class DashboardTest {
         val older = filed("2026-10-01T09:00", "old", "2026-08-01T00:00:00Z")
         val newer = filed("2026-10-01T10:00", "new", "2026-09-01T00:00:00Z")
         val ledger = Ledger(
-            settings = Settings(homePlaces = listOf("Chicago")),
+            settings = Settings(homePlaces = listOf("Chicago"), holidays = emptyList()),
             reservations = listOf(older, newer),
         )
 
@@ -211,7 +212,7 @@ class DashboardTest {
                 from = "Chicago O'Hare (ORD)", to = "Portland (PDX)"),
             "out",
         )
-        val ledger = Ledger(settings = Settings(homePlaces = listOf("Chicago")), reservations = listOf(out))
+        val ledger = Ledger(settings = Settings(homePlaces = listOf("Chicago"), holidays = emptyList()), reservations = listOf(out))
 
         val dashboard = Dashboard.of(ledger, today, PlaceDirectory.airports)
 
@@ -269,7 +270,11 @@ class DashboardTest {
     @Test
     fun `a missing bed carries the nights it leaves uncovered`() {
         val planned = trip(name = "Portland", start = "2026-11-10", end = "2026-11-13")
-        val dashboard = Dashboard.of(Ledger(trips = listOf(planned)), LocalDate.parse("2026-10-02"), PlaceDirectory.airports)
+        val dashboard = Dashboard.of(
+            Ledger(settings = Settings(holidays = emptyList()), trips = listOf(planned)),
+            LocalDate.parse("2026-10-02"),
+            PlaceDirectory.airports,
+        )
         val beds = dashboard.upcoming.single().checklist.items.single { it.item == ChecklistItem.BEDS }
         assertEquals(listOf("2026-11-10", "2026-11-11", "2026-11-12").map(LocalDate::parse), beds.nights)
     }
@@ -288,7 +293,7 @@ class DashboardTest {
             "over",
         ).copy(loose = true)
         val dashboard = Dashboard.of(
-            Ledger(settings = Settings(homePlaces = listOf("Chicago")), reservations = listOf(future, over)),
+            Ledger(settings = Settings(homePlaces = listOf("Chicago"), holidays = emptyList()), reservations = listOf(future, over)),
             today,
             PlaceDirectory.airports,
         )
@@ -310,7 +315,7 @@ class DashboardTest {
         ).copy(loose = true)
         val dashboard = Dashboard.of(
             Ledger(
-                settings = Settings(homePlaces = listOf("Chicago")),
+                settings = Settings(homePlaces = listOf("Chicago"), holidays = emptyList()),
                 trips = listOf(planned),
                 reservations = listOf(row),
             ),
@@ -330,7 +335,7 @@ class DashboardTest {
         val today = LocalDate.parse("2026-10-02")
         val rental = reservation(car(), "car")
         val dashboard = Dashboard.of(
-            Ledger(settings = Settings(homePlaces = listOf("Chicago")), reservations = listOf(rental)),
+            Ledger(settings = Settings(homePlaces = listOf("Chicago"), holidays = emptyList()), reservations = listOf(rental)),
             today,
             PlaceDirectory.airports,
         )
@@ -366,7 +371,7 @@ class DashboardTest {
         ).copy(filing = Filing.BACKGROUND)
         val rows = listOf(filed, proposed, unplaced, dinner)
         val ledger = Ledger(
-            settings = Settings(homePlaces = listOf("Chicago")),
+            settings = Settings(homePlaces = listOf("Chicago"), holidays = emptyList()),
             trips = listOf(planned),
             reservations = rows,
             lastScan = ScanNews(at, rows.map { it.reservationId } + "gone", listOf("a@example.com|m9")),
@@ -383,5 +388,173 @@ class DashboardTest {
         val cleared = Actions.clearScanNews(ledger)
         assertEquals(ScanNews(at), cleared.lastScan)
         assertTrue(Dashboard.of(cleared, today, PlaceDirectory.airports).news.isEmpty())
+    }
+
+    @Test
+    fun `each enabled holiday's next occurrence is a draft trip`() {
+        val dashboard = Dashboard.of(Ledger(), LocalDate.parse("2026-11-02"), PlaceDirectory.airports)
+
+        assertEquals(
+            listOf("thanksgiving:2026", "christmas:2026", "lunar-new-year:2027", "mid-autumn:2027"),
+            dashboard.upcoming.map { it.trip.holiday },
+        )
+        assertTrue(dashboard.past.isEmpty())
+        assertEquals(
+            listOf(
+                "Thanksgiving" to ("2026-11-21" to "2026-11-29"),
+                "Christmas" to ("2026-12-19" to "2026-12-27"),
+                "Lunar New Year" to ("2027-01-30" to "2027-02-07"),
+                "Mid-Autumn Festival" to ("2027-09-11" to "2027-09-19"),
+            ),
+            dashboard.upcoming.map { view ->
+                view.trip.name to (view.start.toString() to view.end.toString())
+            },
+        )
+        assertEquals(
+            listOf(
+                "trip_thanksgiving_2026",
+                "trip_christmas_2026",
+                "trip_lunar_new_year_2027",
+                "trip_mid_autumn_2027",
+            ),
+            dashboard.upcoming.map { it.trip.id },
+        )
+        assertTrue(dashboard.upcoming.all { it.draft && !it.suggested && it.members.isEmpty() && it.trip.destination == null })
+    }
+
+    @Test
+    fun `a draft sorts among the other trips by its start`() {
+        val between = trip(name = "Early December", start = "2026-12-01", end = "2026-12-04")
+        val names = Dashboard.of(Ledger(trips = listOf(between)), LocalDate.parse("2026-11-02"), PlaceDirectory.airports)
+            .upcoming.map { it.trip.name }
+
+        assertEquals(
+            listOf("Thanksgiving", "Early December", "Christmas", "Lunar New Year", "Mid-Autumn Festival"),
+            names,
+        )
+    }
+
+    @Test
+    fun `a holiday that is off has no draft`() {
+        val holidays = Holiday.builtIns.map { if (it.id == "thanksgiving") it.copy(on = false) else it }
+        val dashboard = Dashboard.of(
+            Actions.setHolidays(Ledger(), holidays),
+            LocalDate.parse("2026-11-02"),
+            PlaceDirectory.airports,
+        )
+
+        assertEquals(
+            listOf("christmas:2026", "lunar-new-year:2027", "mid-autumn:2027"),
+            dashboard.upcoming.map { it.trip.holiday },
+        )
+    }
+
+    @Test
+    fun `a draft uses the holiday destination`() {
+        val holidays = Holiday.builtIns.map {
+            if (it.id == "thanksgiving") it.copy(destination = "Seattle") else it.copy(on = false)
+        }
+        val draft = Dashboard.of(
+            Ledger(settings = Settings(holidays = holidays)),
+            LocalDate.parse("2026-11-02"),
+            PlaceDirectory.airports,
+        ).upcoming.single()
+
+        assertEquals("Seattle", draft.trip.destination)
+        assertEquals("Thanksgiving", draft.trip.name)
+        assertTrue(draft.draft)
+    }
+
+    @Test
+    fun `a skipped holiday has no draft until it is restored`() {
+        val today = LocalDate.parse("2026-11-02")
+        val skipped = Actions.skipHoliday(Ledger(), "christmas:2026")
+        assertEquals(
+            listOf("thanksgiving:2026", "lunar-new-year:2027", "mid-autumn:2027"),
+            Dashboard.of(skipped, today, PlaceDirectory.airports).upcoming.map { it.trip.holiday },
+        )
+
+        val restored = Actions.restoreHoliday(skipped, "christmas:2026")
+        assertTrue(restored.skippedHolidays.isEmpty())
+        assertEquals(
+            listOf("thanksgiving:2026", "christmas:2026", "lunar-new-year:2027", "mid-autumn:2027"),
+            Dashboard.of(restored, today, PlaceDirectory.airports).upcoming.map { it.trip.holiday },
+        )
+    }
+
+    @Test
+    fun `a trip that carries a holiday key has no draft even when its dates have moved`() {
+        val planned = trip(name = "Somewhere warm", start = "2027-03-01", end = "2027-03-06")
+            .copy(holiday = "christmas:2026")
+        val dashboard = Dashboard.of(Ledger(trips = listOf(planned)), LocalDate.parse("2026-11-02"), PlaceDirectory.airports)
+
+        assertTrue(dashboard.upcoming.none { it.draft && it.trip.holiday == "christmas:2026" })
+        val stored = dashboard.upcoming.single { it.trip.id == planned.id }
+        assertFalse(stored.draft)
+        assertEquals("christmas:2026", stored.trip.holiday)
+    }
+
+    @Test
+    fun `a real trip suppresses a draft only when its span contains the holiday date`() {
+        val today = LocalDate.parse("2026-11-02")
+        fun keys(vararg trips: Trip) = Dashboard.of(Ledger(trips = trips.toList()), today, PlaceDirectory.airports)
+            .upcoming.mapNotNull { it.trip.holiday }
+
+        val covering = trip(name = "Family", start = "2026-11-24", end = "2026-11-28")
+        assertFalse("thanksgiving:2026" in keys(covering))
+
+        val missesTheDate = trip(name = "Early", start = "2026-11-21", end = "2026-11-25")
+        assertTrue("thanksgiving:2026" in keys(missesTheDate))
+
+        val thatDay = trip(name = "Thursday", start = "2026-11-26", end = null)
+        assertFalse("thanksgiving:2026" in keys(thatDay))
+
+        val anotherDay = trip(name = "Saturday", start = "2026-11-21", end = null)
+        assertTrue("thanksgiving:2026" in keys(anotherDay))
+
+        val noStart = trip(name = "Someday", start = null, end = "2026-11-26")
+        assertTrue("thanksgiving:2026" in keys(noStart))
+    }
+
+    @Test
+    fun `a flight over Thanksgiving is proposed to the draft and not suggested`() {
+        val row = reservation(
+            flight(number = "100", departure = "2026-11-26T08:00", confirmation = "TG",
+                from = "Chicago O'Hare (ORD)", to = "Seattle (SEA)"),
+            "tg",
+        )
+        val dashboard = Dashboard.of(
+            Ledger(settings = Settings(homePlaces = listOf("Chicago")), reservations = listOf(row)),
+            LocalDate.parse("2026-11-02"),
+            PlaceDirectory.airports,
+        )
+
+        val thanksgiving = dashboard.upcoming.single { it.trip.holiday == "thanksgiving:2026" }
+        assertTrue(thanksgiving.draft)
+        assertEquals(listOf(row.reservationId), thanksgiving.pending.map { it.reservationId })
+        assertTrue(dashboard.upcoming.none { it.suggested })
+        val file = dashboard.inbox.filterIsInstance<InboxItem.File>().single()
+        assertTrue(file.proposedIsDraft)
+        assertFalse(file.proposedIsSuggested)
+        assertEquals(thanksgiving.trip.id, file.proposed?.id)
+    }
+
+    @Test
+    fun `a trip a week before a holiday is its own suggestion, not the draft's booking`() {
+        val row = reservation(
+            flight(number = "101", departure = "2026-11-14T08:00", confirmation = "EARLY",
+                from = "Chicago O'Hare (ORD)", to = "Seattle (SEA)"),
+            "early",
+        )
+        val dashboard = Dashboard.of(
+            Ledger(settings = Settings(homePlaces = listOf("Chicago")), reservations = listOf(row)),
+            LocalDate.parse("2026-11-02"),
+            PlaceDirectory.airports,
+        )
+
+        assertTrue(dashboard.upcoming.single { it.trip.holiday == "thanksgiving:2026" }.pending.isEmpty())
+        val file = dashboard.inbox.filterIsInstance<InboxItem.File>().single()
+        assertFalse(file.proposedIsDraft)
+        assertTrue(file.proposedIsSuggested)
     }
 }

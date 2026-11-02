@@ -77,7 +77,11 @@ object Report {
     private fun upcoming(trip: TripView): String {
         val start = trip.start?.toString() ?: "?"
         val end = trip.end?.toString() ?: "?"
-        val name = if (trip.suggested) "${trip.trip.name} (suggested)" else trip.trip.name
+        val name = when {
+            trip.suggested -> "${trip.trip.name} (suggested)"
+            trip.draft -> "${trip.trip.name} (draft)"
+            else -> trip.trip.name
+        }
         return "  $start → $end   $name   ${trip.done} of ${trip.total}"
     }
 
@@ -110,7 +114,11 @@ object Report {
     private fun inbox(item: InboxItem): String = when (item) {
         is InboxItem.File -> {
             val where = item.proposed?.let { trip ->
-                if (item.proposedIsSuggested) "${trip.name} (suggested)" else trip.name
+                when {
+                    item.proposedIsSuggested -> "${trip.name} (suggested)"
+                    item.proposedIsDraft -> "${trip.name} (draft)"
+                    else -> trip.name
+                }
             } ?: "?"
             "${item.reservation.oneLine()}  → $where"
         }

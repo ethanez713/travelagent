@@ -67,7 +67,7 @@ class SheetPagesTest {
             "mine",
         ).copy(filing = Filing.NOT_MINE)
         val ledger = Ledger(
-            settings = Settings(homePlaces = listOf("Chicago")),
+            settings = Settings(homePlaces = listOf("Chicago"), holidays = emptyList()),
             trips = listOf(portland, formula, someday, march),
             reservations = listOf(pastStay, going, stay, cancelled, background, away, notMine),
         )
@@ -176,7 +176,7 @@ class SheetPagesTest {
             "undated",
         )
         val ledger = Ledger(
-            settings = Settings(homePlaces = listOf("Chicago")),
+            settings = Settings(homePlaces = listOf("Chicago"), holidays = emptyList()),
             trips = listOf(portland),
             reservations = listOf(going, back, dinner, held, over, undated),
         )
@@ -238,6 +238,34 @@ class SheetPagesTest {
         assertTrue(tripTitles.none { Regex("""[:\\/?*\[\]]""").containsMatchIn(it) })
         assertTrue(pages.drop(1).dropLast(1).all { it.rows.first() == listOf("Item", "Status", "Detail") })
         assertEquals(listOf("Booking", "When", "Trip"), pages.last().rows.first())
+    }
+
+    @Test
+    fun `holiday drafts are left out of the sheet`() {
+        val tokyo = trip(name = "Tokyo", start = "2027-03-02", end = "2027-03-09")
+        val flying = reservation(
+            flight(number = "100", departure = "2026-11-26T08:00", confirmation = "TG",
+                from = "Chicago O'Hare (ORD)", to = "Seattle (SEA)"),
+            "tg",
+        )
+        val pages = SheetPages.of(
+            Ledger(trips = listOf(tokyo), reservations = listOf(flying)),
+            LocalDate.parse("2026-11-02"),
+            places,
+        )
+        val text = pages.flatMap { page -> page.rows.flatten() }.joinToString("\n")
+
+        assertEquals(listOf("Trips", "Tokyo", "Upcoming bookings"), pages.map { it.title })
+        listOf("Thanksgiving", "Christmas", "Lunar New Year", "Mid-Autumn").forEach { name ->
+            assertFalse(text.contains(name), name)
+        }
+        assertEquals(
+            listOf(
+                listOf("Booking", "When", "Trip"),
+                listOf("UA 100 ORD→SEA", "26 Nov 2026 08:00", "not on a trip yet"),
+            ),
+            pages.single { it.title == "Upcoming bookings" }.rows,
+        )
     }
 
     private fun filed(trip: Trip, parsed: ParsedReservation, messageId: String) =

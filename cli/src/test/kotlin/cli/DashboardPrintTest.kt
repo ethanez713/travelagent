@@ -78,4 +78,31 @@ class DashboardPrintTest {
         assertFalse(output.contains(row.naturalKeys.single()), output)
         assertFalse(output.contains(messageId), output)
     }
+
+    @Test
+    fun `a holiday draft is tagged draft, and a booking proposed to it is too`() {
+        val row = Reservation.of(
+            ParsedReservation(
+                type = ReservationType.FLIGHT,
+                bookingStatus = BookingStatus.CONFIRMED,
+                title = "UA 1",
+                provider = "United",
+                carrierCode = "UA",
+                serviceNumber = "1",
+                start = WallTime.dateTime(LocalDateTime.parse("2026-11-26T09:00")),
+                fromName = "Chicago O'Hare (ORD)",
+                toName = "Seattle (SEA)",
+            ),
+            MessageOrigin("someone@example.com", "m1", Instant.parse("2026-09-01T00:00:00Z")),
+        )
+        val ledger = Ledger(reservations = listOf(row))
+        val output = Report.dashboard(
+            ledger,
+            Dashboard.of(ledger, LocalDate.parse("2026-11-02"), PlaceDirectory.airports),
+        )
+
+        assertTrue(output.contains("2026-11-21 → 2026-11-29   Thanksgiving (draft)"), output)
+        assertTrue(output.contains("→ Thanksgiving (draft)"), output)
+        assertFalse(output.contains("(suggested)"), output)
+    }
 }

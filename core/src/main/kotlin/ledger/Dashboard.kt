@@ -17,6 +17,8 @@ data class TripView(
     val firstMissing: ItemResult?,
     /** Inbox bookings proposed for this trip; a suggested trip's are its members. */
     val pending: List<Reservation> = emptyList(),
+    /** Computed for an enabled holiday. It is not stored until someone plans it. */
+    val draft: Boolean = false,
 )
 
 sealed class InboxItem {
@@ -24,6 +26,7 @@ sealed class InboxItem {
         val reservation: Reservation,
         val proposed: Trip?,
         val proposedIsSuggested: Boolean,
+        val proposedIsDraft: Boolean = false,
     ) : InboxItem()
 
     data class Change(
@@ -62,13 +65,20 @@ data class Dashboard(
                 val members = ledger.reservations.filter { it.tripId == trip.id && it.filing == Filing.FILED }
                 view(trip, members, cities, ledger, trip.suggested)
             }
+            val draftTrips = holidayDrafts(ledger, today, real)
+            val draftIds = draftTrips.map { it.id }.toSet()
+            val draftViews = draftTrips.map { trip ->
+                view(trip, emptyList(), cities, ledger, suggested = false, draft = true)
+            }
             val inboxTravel = ledger.reservations.filter { r ->
                 val effective = r.effective()
                 r.filing == Filing.INBOX && r.supersededBy == null &&
                     effective.bookingStatus != BookingStatus.CANCELLED &&
                     (effective.type.isTravel || effective.type == ReservationType.LODGING)
             }
-            val proposed = inboxTravel.associateWith { Planner.propose(it, ledger.trips, ledger, cities) }
+            val proposed = inboxTravel.associateWith {
+                Planner.propose(it, ledger.trips + draftTrips, ledger, cities)
+            }
             val unproposed = inboxTravel.filter { proposed[it] == null && !it.loose }
             val taken = ledger.trips.map { it.name }.toSet()
             val suggestions = Planner.suggest(unproposed, cities, taken)
@@ -82,7 +92,7 @@ data class Dashboard(
             val cutoff = today.minusDays(7)
             val files = inboxTravel.map { reservation ->
                 val trip = proposed[reservation]
-                if (trip != null) InboxItem.File(reservation, trip, trip.suggested)
+                if (trip != null) InboxItem.File(reservation, trip, trip.suggested, trip.id in draftIds)
                 else {
                     val suggestion = suggestionOf[reservation.reservationId]
                     InboxItem.File(reservation, suggestion?.trip, suggestion != null)
@@ -90,7 +100,7 @@ data class Dashboard(
             }
             val pendingOf = files.filter { it.proposed != null }
                 .groupBy({ it.proposed!!.id }, { it.reservation })
-            val (past, upcoming) = (real + suggestedViews)
+            val (past, upcoming) = (real + draftViews + suggestedViews)
                 .map { it.copy(pending = pendingOf[it.trip.id].orEmpty()) }
                 .partition { isPast(it, cutoff) }
             val upcomingSorted = upcoming.sortedWith(compareBy<TripView, LocalDate?>(nullsLast()) { it.start }.thenBy { it.trip.id })
@@ -165,12 +175,38 @@ data class Dashboard(
             return latest < cutoff
         }
 
+        private fun holidayDrafts(ledger: Ledger, today: LocalDate, real: List<TripView>): List<Trip> {
+            val claimed = ledger.trips.mapNotNull { it.holiday }.toSet()
+            return ledger.settings.holidays.mapNotNull { holiday ->
+                if (!holiday.on) return@mapNotNull null
+                val next = HolidayDrafts.next(holiday, today) ?: return@mapNotNull null
+                if (next.key in ledger.skippedHolidays || next.key in claimed) return@mapNotNull null
+                if (real.any { it.containsDate(next.date) }) return@mapNotNull null
+                Trip(
+                    name = holiday.name,
+                    plannedStart = next.block.start,
+                    plannedEnd = next.block.endInclusive,
+                    destination = holiday.destination,
+                    id = "trip_" + slug(next.key),
+                    holiday = next.key,
+                )
+            }
+        }
+
+        private fun TripView.containsDate(date: LocalDate): Boolean {
+            val from = start ?: return false
+            // No end means that one day. An open-ended trip would swallow every later holiday.
+            val to = end ?: from
+            return date in minOf(from, to)..maxOf(from, to)
+        }
+
         private fun view(
             trip: Trip,
             members: List<Reservation>,
             cities: Cities,
             ledger: Ledger,
             suggested: Boolean,
+            draft: Boolean = false,
         ): TripView {
             val span = TripDates.of(trip, members, cities)
             val checklist = Checklist.evaluate(trip, members, cities)
@@ -192,6 +228,7 @@ data class Dashboard(
                 done = done,
                 total = checklist.items.size,
                 firstMissing = checklist.items.firstOrNull { it.state == ItemResult.State.MISSING },
+                draft = draft,
             )
         }
 

@@ -15,16 +15,28 @@ object Actions {
     fun updateTrip(ledger: Ledger, trip: Trip): Ledger =
         ledger.copy(trips = ledger.trips.map { if (it.id == trip.id) trip else it })
 
-    fun deleteTrip(ledger: Ledger, tripId: String): Ledger = ledger.copy(
-        trips = ledger.trips.filter { it.id != tripId },
-        reservations = ledger.reservations.map { r ->
-            if (r.tripId != tripId) r
-            else if (r.filing == Filing.FILED) {
-                // Otherwise the same bookings come straight back as a suggested trip.
-                r.copy(tripId = null, filing = Filing.INBOX, loose = true)
-            } else r.copy(tripId = null)
-        },
+    fun planDraft(ledger: Ledger, trip: Trip): Ledger = ledger.copy(
+        trips = if (ledger.trips.none { it.id == trip.id }) ledger.trips + trip
+        else ledger.trips.map { if (it.id == trip.id) trip else it },
     )
+
+    fun deleteTrip(ledger: Ledger, tripId: String): Ledger {
+        // Otherwise the same holiday comes straight back as a draft.
+        val skipped = ledger.trips.find { it.id == tripId }?.holiday
+            ?.let { ledger.skippedHolidays + it }
+            ?: ledger.skippedHolidays
+        return ledger.copy(
+            trips = ledger.trips.filter { it.id != tripId },
+            skippedHolidays = skipped,
+            reservations = ledger.reservations.map { r ->
+                if (r.tripId != tripId) r
+                else if (r.filing == Filing.FILED) {
+                    // Otherwise the same bookings come straight back as a suggested trip.
+                    r.copy(tripId = null, filing = Filing.INBOX, loose = true)
+                } else r.copy(tripId = null)
+            },
+        )
+    }
 
     fun file(ledger: Ledger, resId: String, tripId: String): Ledger =
         ledger.copy(reservations = ledger.reservations.map { r ->
@@ -187,6 +199,15 @@ object Actions {
 
     fun setExportSheetId(ledger: Ledger, spreadsheetId: String): Ledger =
         ledger.copy(settings = ledger.settings.copy(exportSheetId = spreadsheetId))
+
+    fun setHolidays(ledger: Ledger, holidays: List<Holiday>): Ledger =
+        ledger.copy(settings = ledger.settings.copy(holidays = holidays))
+
+    fun skipHoliday(ledger: Ledger, key: String): Ledger =
+        ledger.copy(skippedHolidays = ledger.skippedHolidays + key)
+
+    fun restoreHoliday(ledger: Ledger, key: String): Ledger =
+        ledger.copy(skippedHolidays = ledger.skippedHolidays - key)
 }
 
 /** Account and message id are the two halves of [UnreadMail.messageKey]; the link is derived from them. */

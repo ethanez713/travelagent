@@ -15,7 +15,7 @@ object SheetPages {
     fun of(ledger: Ledger, today: LocalDate, places: PlaceDirectory): List<SheetPage> {
         val dashboard = Dashboard.of(ledger, today, places)
         val taken = mutableSetOf(TRIPS, UPCOMING_BOOKINGS)
-        val titled = dashboard.upcoming.map { view -> view to uniqueTitle(view.trip.displayName, taken) }
+        val titled = dashboard.upcoming.filter { !it.draft }.map { view -> view to uniqueTitle(view.trip.displayName, taken) }
         return listOf(SheetPage(TRIPS, summaryRows(titled))) +
             titled.map { (view, title) -> SheetPage(title, tripRows(view)) } +
             listOf(SheetPage(UPCOMING_BOOKINGS, bookingRows(ledger, today, titled)))
