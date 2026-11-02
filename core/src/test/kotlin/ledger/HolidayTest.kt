@@ -141,6 +141,55 @@ class HolidayTest {
     }
 
     @Test
+    fun `occurrences are the open blocks ahead, in date order, with no horizon`() {
+        val christmas = builtIn("christmas")
+        val open = HolidayDrafts.occurrences(christmas, LocalDate.parse("2026-12-27"), 3)
+        assertEquals(listOf("christmas:2026", "christmas:2027", "christmas:2028"), open.map { it.key })
+        assertEquals(LocalDate.parse("2026-12-19")..LocalDate.parse("2026-12-27"), open[0].block)
+
+        assertEquals(
+            listOf("christmas:2027", "christmas:2028"),
+            HolidayDrafts.occurrences(christmas, LocalDate.parse("2026-12-28"), 2).map { it.key },
+        )
+
+        // A Saturday christmas: the side decides whether December 27 is still inside the block.
+        val before = christmas.copy(weekendSide = WeekendSide.BEFORE)
+        val after = christmas.copy(weekendSide = WeekendSide.AFTER)
+        assertEquals("christmas:2028", HolidayDrafts.occurrences(before, LocalDate.parse("2027-12-27"), 1).single().key)
+        val kept = HolidayDrafts.occurrences(after, LocalDate.parse("2027-12-27"), 1).single()
+        assertEquals("christmas:2027", kept.key)
+        assertEquals(LocalDate.parse("2027-12-25")..LocalDate.parse("2028-01-02"), kept.block)
+
+        // next() has a one-year horizon; occurrences does not.
+        val firstSunday = Holiday("first-sunday", "First Sunday", HolidayDate.NthWeekday(11, DayOfWeek.SUNDAY.value, 1))
+        assertNull(HolidayDrafts.next(firstSunday, LocalDate.parse("2026-11-02")))
+        assertEquals(
+            listOf(LocalDate.parse("2027-11-07"), LocalDate.parse("2028-11-05")),
+            HolidayDrafts.occurrences(firstSunday, LocalDate.parse("2026-11-02"), 2).map { it.date },
+        )
+    }
+
+    @Test
+    fun `occurrences start the year before and skip a year a rule does not have`() {
+        val yearEnd = Holiday("year-end", "Year end", HolidayDate.Lunar(12, 1))
+        val spanning = HolidayDrafts.occurrences(yearEnd, LocalDate.parse("2027-01-03"), 2)
+        assertEquals("year-end:2026", spanning[0].key)
+        assertEquals(LocalDate.parse("2027-01-08"), spanning[0].date)
+        assertTrue(spanning[1].date > spanning[0].date)
+
+        val leap = Holiday("leap", "Leap day", HolidayDate.Fixed(2, 29))
+        assertEquals(
+            listOf(LocalDate.parse("2028-02-29"), LocalDate.parse("2032-02-29")),
+            HolidayDrafts.occurrences(leap, LocalDate.parse("2026-03-01"), 2).map { it.date },
+        )
+        // 2100 is not a leap year, so the next February 29 after 2096 is 2104.
+        assertEquals(
+            LocalDate.parse("2104-02-29"),
+            HolidayDrafts.occurrences(leap, LocalDate.parse("2097-03-01"), 1).single().date,
+        )
+    }
+
+    @Test
     fun `a new holiday id is a ulid with the holiday prefix`() {
         val id = Holiday.newId()
         assertTrue(id.matches(Regex("holiday_[0-9A-HJ-KMNP-TV-Z]{26}")))

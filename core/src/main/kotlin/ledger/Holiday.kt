@@ -97,15 +97,32 @@ fun holidayBlock(date: LocalDate, side: WeekendSide): ClosedRange<LocalDate> {
 object HolidayDrafts {
     data class Occurrence(val key: String, val date: LocalDate, val block: ClosedRange<LocalDate>)
 
-    /** The year before is tried too: a lunar year's late days land in the next Gregorian year. */
-    fun next(holiday: Holiday, today: LocalDate): Occurrence? {
-        val horizon = today.plusYears(1)
-        return (today.year - 1..today.year + 1).mapNotNull { year ->
-            val date = holiday.occurrence(year) ?: return@mapNotNull null
-            val block = holidayBlock(date, holiday.weekendSide)
-            Occurrence(holiday.key(year), date, block)
-                .takeIf { block.endInclusive >= today && date <= horizon }
-        }.minByOrNull { it.date }
+    /** The earliest block still open whose date is within a year. */
+    fun next(holiday: Holiday, today: LocalDate): Occurrence? =
+        occurrences(holiday, today, 1).firstOrNull { it.date <= today.plusYears(1) }
+
+    /**
+     * [count] occurrences whose block ends on or after [from], earliest first, with no horizon.
+     * The year before [from] is searched too: a lunar year's late days land in the next Gregorian year.
+     */
+    fun occurrences(holiday: Holiday, from: LocalDate, count: Int): List<Occurrence> {
+        if (count <= 0) return emptyList()
+        val found = mutableListOf<Occurrence>()
+        var year = from.year - 1
+        var missed = 0
+        // February 29 is missing for seven years around a non-leap century. Eight blank years and the rule has ended.
+        while (found.size < count && missed < 8) {
+            val date = holiday.occurrence(year)
+            if (date == null) {
+                missed += 1
+            } else {
+                missed = 0
+                val block = holidayBlock(date, holiday.weekendSide)
+                if (block.endInclusive >= from) found += Occurrence(holiday.key(year), date, block)
+            }
+            year += 1
+        }
+        return found
     }
 }
 

@@ -102,6 +102,7 @@ fun App(email: String, repository: LedgerRepository, onReconnect: () -> Unit) {
             )
             Screen.Settings -> SettingsScreen(
                 settings = ledger.settings,
+                today = today,
                 email = email,
                 scan = scan,
                 lastScan = ledger.lastScan,

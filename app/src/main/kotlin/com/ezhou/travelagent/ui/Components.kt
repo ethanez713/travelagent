@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -35,6 +36,8 @@ import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberDateRangePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberTimePickerState
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -54,6 +57,8 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
@@ -198,6 +203,27 @@ fun Value(text: String, color: Color = Ink.colors.muted, modifier: Modifier = Mo
 
 @Composable
 fun Chevron() = Glyph(R.drawable.ic_chevron_right)
+
+/** Minimum 48dp, and not clipped: a fixed size here would crop the track. */
+@Composable
+fun Toggle(checked: Boolean, onChange: (Boolean) -> Unit, label: String) {
+    val ink = Ink.colors
+    Switch(
+        checked = checked,
+        onCheckedChange = onChange,
+        modifier = Modifier
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .semantics { contentDescription = label },
+        colors = SwitchDefaults.colors(
+            checkedThumbColor = ink.onAccent,
+            checkedTrackColor = ink.accent,
+            checkedBorderColor = ink.accent,
+            uncheckedThumbColor = ink.onAccent,
+            uncheckedTrackColor = ink.borderDefault,
+            uncheckedBorderColor = ink.borderDefault,
+        ),
+    )
+}
 
 @Composable
 fun StateMark(state: ItemResult.State) {
@@ -512,6 +538,29 @@ private fun timeInputColors() = TimePickerDefaults.colors(
     timeSelectorSelectedContentColor = Ink.colors.onAccent,
     timeSelectorUnselectedContentColor = Ink.colors.heading,
 )
+
+/** One value from a list. The marked row is the current one; a tap picks it and closes. */
+@Composable
+fun ChoiceSheet(
+    title: String,
+    options: List<String>,
+    selected: Int?,
+    onPick: (Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    Sheet(title, onDismiss) {
+        options.forEachIndexed { index, option ->
+            ListRow(
+                title = option,
+                trailing = if (index == selected) ({ Glyph(R.drawable.ic_check, Ink.colors.textAccent) }) else null,
+                onClick = {
+                    onPick(index)
+                    onDismiss()
+                },
+            )
+        }
+    }
+}
 
 /** A bottom sheet sized to what it carries. Phone surfaces raise this, never a dialog. */
 @OptIn(ExperimentalMaterial3Api::class)
