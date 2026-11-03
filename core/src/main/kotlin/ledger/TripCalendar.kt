@@ -4,6 +4,8 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
 
+data class CalendarSegment(val firstColumn: Int, val lastColumn: Int, val label: String)
+
 /** One trip's stretch within one week row; [startsHere] and [endsHere] say whether it runs on. */
 data class CalendarSpan(
     val trip: TripView,
@@ -12,6 +14,7 @@ data class CalendarSpan(
     val lane: Int,
     val startsHere: Boolean,
     val endsHere: Boolean,
+    val segments: List<CalendarSegment> = emptyList(),
 )
 
 /** Seven cells, Monday first; a cell outside the month is null. */
@@ -69,6 +72,7 @@ object TripCalendar {
                     lane = trip.lane,
                     startsHere = from == trip.start,
                     endsHere = to == trip.end,
+                    segments = rowSegments(trip, days, from, to),
                 )
             }
             weeks += CalendarWeek(days, spans.sortedBy { it.lane })
@@ -76,6 +80,52 @@ object TripCalendar {
         }
         return weeks
     }
+
+    private fun rowSegments(
+        placed: Placed,
+        days: List<LocalDate?>,
+        from: LocalDate,
+        to: LocalDate,
+    ): List<CalendarSegment> = stays(placed.trip, placed.start, placed.end).mapNotNull { stay ->
+        val first = maxOf(stay.from, from)
+        val last = minOf(stay.to, to)
+        if (first > last) null
+        else CalendarSegment(
+            firstColumn = days.indexOf(first),
+            lastColumn = days.indexOf(last),
+            label = if (first == last) stay.narrowLabel else stay.wideLabel,
+        )
+    }
+
+    private fun stays(view: TripView, start: LocalDate, end: LocalDate): List<Stay> {
+        val stops = boundedStops(view.stops, start, end)
+        if (stops.isEmpty()) return listOf(Stay(start, end, view.title, view.title))
+        val typed = !MONTH_PREFIX.containsMatchIn(view.trip.name)
+        return buildList {
+            for (index in stops.indices) {
+                // The days before the first arrival belong to that city: that is the way there.
+                val from = if (index == 0) start else stops[index].arrived
+                val to = stops.getOrNull(index + 1)?.arrived?.minusDays(1) ?: end
+                if (from > to) continue
+                val opening = typed && isEmpty()
+                val city = stops[index].city
+                val code = stops[index].code
+                add(Stay(from, to, if (opening) view.title else city, if (opening) view.title else code))
+            }
+        }
+    }
+
+    private fun boundedStops(stops: List<Stop>, start: LocalDate, end: LocalDate): List<Stop> {
+        // Legs are ordered by departure, so an arrival can precede the previous stop.
+        var floor = start
+        return stops.filter { it.arrived <= end }.map { stop ->
+            val arrived = maxOf(stop.arrived, floor)
+            floor = arrived
+            stop.copy(arrived = arrived)
+        }
+    }
+
+    private data class Stay(val from: LocalDate, val to: LocalDate, val wideLabel: String, val narrowLabel: String)
 
     private const val DAYS = 7L
 }
