@@ -1,5 +1,6 @@
 package ledger
 
+import java.time.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -13,6 +14,15 @@ class TripClustererTest {
             parsed.mapIndexed { i, p -> reservation(p, messageId = "m$i") },
             places,
             takenNames = taken,
+        )
+
+    private val home = Cities(PlaceDirectory.airports, listOf("Chicago"))
+
+    private fun suggestHome(vararg parsed: ParsedReservation) =
+        TripClusterer.suggest(
+            parsed.mapIndexed { i, p -> reservation(p, messageId = "m$i") },
+            places,
+            cities = home,
         )
 
     private val outbound = flight(departure = "2026-11-03T11:20")
@@ -78,5 +88,60 @@ class TripClustererTest {
     @Test
     fun `a name that collides with a real trip gets a suffix`() {
         assertEquals("2026-11 Narita 2", suggest(outbound, taken = setOf("2026-11 Narita")).single().trip.name)
+    }
+
+    @Test
+    fun `a ORD same-day connection gives one trip`() {
+        val out = flight(number = "1", departure = "2026-11-01T08:00", confirmation = "OUT",
+            from = "Chicago O'Hare (ORD)", to = "Portland (PDX)")
+        val land = flight(number = "2", departure = "2026-11-03T10:00", confirmation = "IN",
+            from = "Portland (PDX)", to = "Chicago O'Hare (ORD)")
+        val onward = flight(number = "3", departure = "2026-11-03T14:00", confirmation = "ON",
+            from = "Chicago O'Hare (ORD)", to = "Denver (DEN)")
+        val back = flight(number = "4", departure = "2026-11-10T09:00", confirmation = "BACK",
+            from = "Denver (DEN)", to = "Chicago O'Hare (ORD)")
+
+        val trips = suggestHome(out, land, onward, back)
+
+        assertEquals(1, trips.size)
+        assertEquals(4, trips.single().members.size)
+        assertEquals(LocalDate.parse("2026-11-10"), trips.single().trip.plannedEnd)
+    }
+
+    @Test
+    fun `an overnight in Chicago gives two trips`() {
+        val out = flight(number = "1", departure = "2026-11-01T08:00", confirmation = "OUT",
+            from = "Chicago O'Hare (ORD)", to = "Portland (PDX)")
+        val land = flight(number = "2", departure = "2026-11-03T10:00", confirmation = "IN",
+            from = "Portland (PDX)", to = "Chicago O'Hare (ORD)")
+        val onward = flight(number = "3", departure = "2026-11-04T14:00", confirmation = "ON",
+            from = "Chicago O'Hare (ORD)", to = "Denver (DEN)")
+        val back = flight(number = "4", departure = "2026-11-10T09:00", confirmation = "BACK",
+            from = "Denver (DEN)", to = "Chicago O'Hare (ORD)")
+
+        val trips = suggestHome(out, land, onward, back)
+
+        assertEquals(2, trips.size)
+        assertEquals(LocalDate.parse("2026-11-03"), trips[0].trip.plannedEnd)
+        assertEquals(LocalDate.parse("2026-11-04"), trips[1].trip.plannedStart)
+    }
+
+    @Test
+    fun `a pass-through with the departing leg sorted first gives one trip`() {
+        val out = flight(number = "1", departure = "2026-11-01T08:00", confirmation = "OUT",
+            from = "Chicago O'Hare (ORD)", to = "Portland (PDX)")
+        val onward = flight(number = "3", departure = "2026-11-03T00:00", confirmation = "ON",
+            from = "Chicago O'Hare (ORD)", to = "Denver (DEN)")
+        val land = flight(number = "2", departure = "2026-11-03T00:00", confirmation = "IN",
+            from = "Portland (PDX)", to = "Chicago O'Hare (ORD)")
+        val back = flight(number = "4", departure = "2026-11-10T09:00", confirmation = "BACK",
+            from = "Denver (DEN)", to = "Chicago O'Hare (ORD)")
+
+        val trips = suggestHome(out, onward, land, back)
+
+        assertEquals(1, trips.size)
+        assertEquals(4, trips.single().members.size)
+        assertEquals(LocalDate.parse("2026-11-01"), trips.single().trip.plannedStart)
+        assertEquals(LocalDate.parse("2026-11-10"), trips.single().trip.plannedEnd)
     }
 }

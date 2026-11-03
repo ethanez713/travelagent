@@ -14,9 +14,11 @@ import java.time.temporal.ChronoUnit
  * whose two flights have no lodging between them.
  *
  * With home known, a cluster opens on the first leg that does not reach home — a leg whose
- * origin went unparsed still takes you away — and closes on a leg reaching home. The gap rule
- * does not apply between those legs, up to [maxTripDays]. The trip is named for the city it
- * went to, not the airport it came back through.
+ * origin went unparsed still takes you away — and closes at the first night spent at home.
+ * Arriving home and leaving again the same date is a pass-through and leaves the window open.
+ * A later departure from home closes it, which proves you came back by a way nothing booked.
+ * The gap rule does not apply between those legs, up to [maxTripDays]. The trip is named for
+ * the city it went to, not the airport it came back through.
  *
  * A cluster needs a travel or lodging reservation. Dining, events and activities alone are a
  * night out, not a trip. A cluster of only car rentals is not one either.
@@ -66,6 +68,12 @@ object TripClusterer {
         gapDays: Long,
         maxTripDays: Long,
     ): List<List<Reservation>> {
+        // Unparsed times sort a same-day arrival and departure either way; the shared date
+        // is what makes it a connection.
+        val arrivalsHome = sorted.filter { arrivesHome(it, cities) }.map { it.dateSpan!!.endInclusive }.toSet()
+        val departuresHome = sorted.filter { departsHome(it, cities) }.map { it.dateSpan!!.start }.toSet()
+        val passThrough = arrivalsHome intersect departuresHome
+
         val windows = mutableListOf<ClosedRange<LocalDate>>()
         var openStart: LocalDate? = null
         for (r in sorted) {
@@ -78,11 +86,11 @@ object TripClusterer {
             val current = openStart
             if (current == null) {
                 if (leavesHome(r, cities)) openStart = start
-            } else if (arrivesHome(r, cities)) {
+            } else if (arrivesHome(r, cities) && r.dateSpan!!.endInclusive !in passThrough) {
                 val end = minOf(r.dateSpan!!.endInclusive, current.plusDays(maxTripDays))
                 windows += current..end
                 openStart = null
-            } else if (start > current && departsHome(r, cities)) {
+            } else if (start > current && departsHome(r, cities) && start !in passThrough) {
                 // Leaving home again on a later day proves you came back by a way nothing booked.
                 // Same-day legs carry no order when their times went unparsed, and a duplicate
                 // of the outbound leaves home too, so neither may split the trip.
