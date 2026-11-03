@@ -8,10 +8,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -38,7 +40,6 @@ import ledger.CalendarSpan
 import ledger.CalendarWeek
 import ledger.TripCalendar
 import ledger.TripView
-import ledger.displayName
 
 /** Trips as stretches of days. Opens on this month, with a year behind it to scroll back into. */
 @Composable
@@ -137,21 +138,26 @@ private fun Pill(span: CalendarSpan, past: Boolean, modifier: Modifier, onClick:
                         else -> Modifier.background(Ink.colors.tintSoft, shape)
                     }
                 )
-                .clip(shape)
-                .padding(horizontal = 4.dp),
-            contentAlignment = Alignment.CenterStart,
+                .clip(shape),
         ) {
-            Text(
-                span.trip.trip.displayName,
-                style = Ink.type.eyebrow,
-                color = when {
-                    tentative -> Ink.colors.body
-                    past -> Ink.colors.muted
-                    else -> Ink.colors.tintSolid
-                },
-                maxLines = 1,
-                overflow = TextOverflow.Clip,
-            )
+            val ink = when {
+                tentative -> Ink.colors.body
+                past -> Ink.colors.muted
+                else -> Ink.colors.tintSolid
+            }
+            Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                span.segments.forEachIndexed { index, segment ->
+                    if (index > 0) Box(Modifier.width(1.dp).fillMaxHeight().background(outline))
+                    Text(
+                        segment.label,
+                        Modifier.weight((segment.lastColumn - segment.firstColumn + 1).toFloat()).padding(horizontal = 4.dp),
+                        style = Ink.type.eyebrow,
+                        color = ink,
+                        maxLines = 1,
+                        overflow = TextOverflow.Clip,
+                    )
+                }
+            }
         }
     }
 }
