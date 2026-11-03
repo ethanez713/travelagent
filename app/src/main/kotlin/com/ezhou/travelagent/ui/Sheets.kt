@@ -133,8 +133,14 @@ private val ChecklistItem.settledBy: ReservationType
 
 /** Creates a trip, edits a stored one, or plans a [draft]. */
 @Composable
-fun TripFormSheet(existing: Trip?, act: Act, draft: Boolean = false, onDismiss: () -> Unit) {
-    var name by remember { mutableStateOf(existing?.name.orEmpty()) }
+fun TripFormSheet(
+    existing: Trip?,
+    act: Act,
+    draft: Boolean = false,
+    shownTitle: String? = null,
+    onDismiss: () -> Unit,
+) {
+    var name by remember { mutableStateOf(shownTitle ?: existing?.name.orEmpty()) }
     var from by remember { mutableStateOf(existing?.plannedStart) }
     var to by remember { mutableStateOf(existing?.plannedEnd) }
     var destination by remember { mutableStateOf(existing?.destination.orEmpty()) }
@@ -164,10 +170,13 @@ fun TripFormSheet(existing: Trip?, act: Act, draft: Boolean = false, onDismiss: 
             enabled = name.isNotBlank(),
         ) {
             val where = destination.trim().takeIf { it.isNotEmpty() }
+            val entered = name.trim()
+            // Storing the shown title would freeze an app-given name, which is recomputed from the bookings.
+            val keptName = if (existing != null && entered == shownTitle) existing.name else entered
             act { ledger ->
-                val edited = existing?.copy(name = name.trim(), plannedStart = from, plannedEnd = to, destination = where)
+                val edited = existing?.copy(name = keptName, plannedStart = from, plannedEnd = to, destination = where)
                 when {
-                    edited == null -> Actions.createTrip(ledger, name.trim(), from, to, where)
+                    edited == null -> Actions.createTrip(ledger, keptName, from, to, where)
                     // A draft is not in the ledger yet, so updateTrip would leave it unstored.
                     draft -> Actions.planDraft(ledger, edited)
                     else -> Actions.updateTrip(ledger, edited)

@@ -15,6 +15,15 @@ object Actions {
     fun updateTrip(ledger: Ledger, trip: Trip): Ledger =
         ledger.copy(trips = ledger.trips.map { if (it.id == trip.id) trip else it })
 
+    fun renameTrip(ledger: Ledger, tripId: String, name: String, shownTitle: String? = null): Ledger {
+        val kept = name.trim()
+        if (kept.isEmpty()) return ledger
+        // An app-given name (`yyyy-MM ` prefix) is recomputed from the bookings; storing the shown title would freeze it.
+        if (kept == shownTitle) return ledger
+        if (ledger.trips.none { it.id == tripId }) return ledger
+        return ledger.copy(trips = ledger.trips.map { if (it.id == tripId) it.copy(name = kept) else it })
+    }
+
     fun planDraft(ledger: Ledger, trip: Trip): Ledger = ledger.copy(
         trips = if (ledger.trips.none { it.id == trip.id }) ledger.trips + trip
         else ledger.trips.map { if (it.id == trip.id) trip else it },

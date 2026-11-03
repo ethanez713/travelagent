@@ -37,6 +37,7 @@ private sealed interface TripSheet {
     data object KeepNamed : TripSheet
     data object Plan : TripSheet
     data object Edit : TripSheet
+    data object Rename : TripSheet
     data object AddItem : TripSheet
     data class AddBooking(val startAs: ReservationType) : TripSheet
 }
@@ -54,7 +55,17 @@ fun TripScreen(
     var alsoOpen by rememberSaveable { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize()) {
-        TopBar(view.title, onBack) {
+        TopBar(
+            view.title,
+            onBack,
+            onTitle = {
+                sheet = when {
+                    view.suggested -> TripSheet.KeepNamed
+                    view.draft -> TripSheet.Plan
+                    else -> TripSheet.Rename
+                }
+            },
+        ) {
             if (!view.draft) IconAction(R.drawable.ic_ellipsis, "Trip actions") {
                 sheet = if (view.suggested) TripSheet.SuggestionMenu else TripSheet.Menu
             }
@@ -193,8 +204,9 @@ fun TripScreen(
                 onAdd = { sheet = TripSheet.AddBooking(it) },
             ) { sheet = null }
         }
-        TripSheet.Plan -> TripFormSheet(view.trip, act, draft = true) { sheet = null }
-        TripSheet.Edit -> TripFormSheet(view.trip, act) { sheet = null }
+        TripSheet.Plan -> TripFormSheet(view.trip, act, draft = true, shownTitle = view.title) { sheet = null }
+        TripSheet.Edit -> TripFormSheet(view.trip, act, shownTitle = view.title) { sheet = null }
+        TripSheet.Rename -> RenameSheet(tripId, view.title, act) { sheet = null }
         TripSheet.AddItem -> AddItemSheet(tripId, act) { sheet = null }
         is TripSheet.AddBooking -> BookingFormSheet(
             trips = listOf(view),
@@ -204,6 +216,7 @@ fun TripScreen(
             startAs = open.startAs,
         ) { sheet = null }
         TripSheet.Menu -> TripMenuSheet(
+            onRename = { sheet = TripSheet.Rename },
             onEdit = { sheet = TripSheet.Edit },
             onAddBooking = { sheet = TripSheet.AddBooking(ReservationType.FLIGHT) },
             onDelete = {
@@ -222,16 +235,27 @@ fun TripScreen(
             },
         ) { sheet = null }
         TripSheet.KeepNamed -> KeepNamedSheet(
-            suggestedName = view.trip.name,
-            onSave = { chosen -> act { Actions.acceptSuggestion(it, view.suggestion(), chosen) } },
+            suggestedName = view.title,
+            onSave = { chosen ->
+                // The shown title is recomputed; passing it would store and freeze the app-given name.
+                val name = chosen.takeUnless { it == view.title }
+                act { Actions.acceptSuggestion(it, view.suggestion(), name) }
+            },
         ) { sheet = null }
     }
 }
 
 @Composable
-private fun TripMenuSheet(onEdit: () -> Unit, onAddBooking: () -> Unit, onDelete: () -> Unit, onDismiss: () -> Unit) {
+private fun TripMenuSheet(
+    onRename: () -> Unit,
+    onEdit: () -> Unit,
+    onAddBooking: () -> Unit,
+    onDelete: () -> Unit,
+    onDismiss: () -> Unit,
+) {
     var confirming by remember { mutableStateOf(false) }
     Sheet(null, onDismiss) {
+        ListRow("Rename", trailing = { Chevron() }, onClick = onRename)
         ListRow("Edit trip", trailing = { Chevron() }, onClick = onEdit)
         ListRow("Add booking", trailing = { Chevron() }, onClick = onAddBooking)
         if (confirming) {
@@ -252,6 +276,18 @@ private fun SuggestionMenuSheet(onRename: () -> Unit, onNotATrip: () -> Unit, on
     Sheet(null, onDismiss) {
         ListRow("Keep with another name…", trailing = { Chevron() }, onClick = onRename)
         ListRow("Not a trip", onClick = onNotATrip)
+    }
+}
+
+@Composable
+private fun RenameSheet(tripId: String, title: String, act: Act, onDismiss: () -> Unit) {
+    var name by remember { mutableStateOf(title) }
+    Sheet("Rename", onDismiss) {
+        Field("Name", name, { name = it })
+        AppButton("Save", Modifier.fillMaxWidth(), ButtonKind.PRIMARY, enabled = name.isNotBlank()) {
+            act { Actions.renameTrip(it, tripId, name, title) }
+            onDismiss()
+        }
     }
 }
 

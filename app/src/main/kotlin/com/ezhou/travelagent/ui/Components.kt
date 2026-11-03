@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -75,20 +76,32 @@ import ledger.ReservationType
 import ledger.WallTime
 
 @Composable
-fun TopBar(title: String, onBack: (() -> Unit)? = null, actions: @Composable RowScope.() -> Unit = {}) {
+fun TopBar(
+    title: String,
+    onBack: (() -> Unit)? = null,
+    onTitle: (() -> Unit)? = null,
+    actions: @Composable RowScope.() -> Unit = {},
+) {
     Row(
         Modifier.fillMaxWidth().height(46.dp).padding(start = if (onBack == null) Space.gutter else 0.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (onBack != null) IconAction(R.drawable.ic_chevron_left, "Back", onClick = onBack)
-        Text(
-            title,
-            Modifier.weight(1f),
-            style = Ink.type.screenTitle,
-            color = Ink.colors.heading,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        Box(
+            Modifier.weight(1f).then(
+                if (onTitle == null) Modifier
+                else Modifier.fillMaxHeight().clickable(role = Role.Button, onClick = onTitle),
+            ),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            Text(
+                title,
+                style = Ink.type.screenTitle,
+                color = Ink.colors.heading,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
         actions()
     }
 }

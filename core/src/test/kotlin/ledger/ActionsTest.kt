@@ -212,6 +212,25 @@ class ActionsTest {
     }
 
     @Test
+    fun `renaming a trip trims the name and ignores a blank, an unknown trip, or the title already shown`() {
+        val planned = trip(name = "2026-05 Lisbon", start = "2026-05-02", end = "2026-05-09")
+        val other = trip(name = "Tokyo")
+        val ledger = Ledger(trips = listOf(planned, other))
+
+        assertEquals(
+            ledger.copy(trips = listOf(planned.copy(name = "Spring"), other)),
+            Actions.renameTrip(ledger, planned.id, "  Spring  ", shownTitle = "Lisbon"),
+        )
+        assertEquals(
+            ledger.copy(trips = listOf(planned.copy(name = "Lisbon"), other)),
+            Actions.renameTrip(ledger, planned.id, "Lisbon"),
+        )
+        assertEquals(ledger, Actions.renameTrip(ledger, planned.id, "   "))
+        assertEquals(ledger, Actions.renameTrip(ledger, "missing", "Spring"))
+        assertEquals(ledger, Actions.renameTrip(ledger, planned.id, " Lisbon ", shownTitle = "Lisbon"))
+    }
+
+    @Test
     fun `planning a draft stores it once, and planning it again replaces that trip`() {
         val today = LocalDate.parse("2026-11-02")
         val draft = thanksgivingDraft()
