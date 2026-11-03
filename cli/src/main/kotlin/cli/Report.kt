@@ -78,9 +78,9 @@ object Report {
         val start = trip.start?.toString() ?: "?"
         val end = trip.end?.toString() ?: "?"
         val name = when {
-            trip.suggested -> "${trip.trip.name} (suggested)"
-            trip.draft -> "${trip.trip.name} (draft)"
-            else -> trip.trip.name
+            trip.suggested -> "${trip.title} (suggested)"
+            trip.draft -> "${trip.title} (draft)"
+            else -> trip.title
         }
         return "  $start → $end   $name   ${trip.done} of ${trip.total}"
     }
@@ -90,7 +90,7 @@ object Report {
         val end = trip.end?.format(MONTH_DAY) ?: "?"
         val count = trip.members.size
         val bookings = if (count == 1) "booking" else "bookings"
-        return "  ${trip.trip.name}   $start → $end   $count $bookings"
+        return "  ${trip.title}   $start → $end   $count $bookings"
     }
 
     private fun check(result: ItemResult): String {
