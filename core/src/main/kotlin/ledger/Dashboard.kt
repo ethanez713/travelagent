@@ -19,6 +19,8 @@ data class TripView(
     val pending: List<Reservation> = emptyList(),
     /** Computed for an enabled holiday. It is not stored until someone plans it. */
     val draft: Boolean = false,
+    val stops: List<Stop> = emptyList(),
+    val title: String = trip.displayName,
 )
 
 sealed class InboxItem {
@@ -129,7 +131,7 @@ data class Dashboard(
                         compareByDescending<UnreadMail> { it.flagged }.thenByDescending { it.receivedAt },
                     ),
                 news = ledger.lastScan?.reservationIds.orEmpty().distinct().mapNotNull { byId[it] }.map { reservation ->
-                    NewsBooking(reservation, whereNews(reservation, ledger, files, views, upcomingIds))
+                    NewsBooking(reservation, whereNews(reservation, files, views, upcomingIds))
                 },
                 newsUnread = ledger.lastScan?.unreadKeys.orEmpty(),
             )
@@ -137,7 +139,6 @@ data class Dashboard(
 
         private fun whereNews(
             reservation: Reservation,
-            ledger: Ledger,
             files: List<InboxItem.File>,
             views: List<TripView>,
             upcomingIds: Set<String>,
@@ -145,7 +146,7 @@ data class Dashboard(
             reservation.filing == Filing.NOT_MINE -> "not mine"
             reservation.effective().bookingStatus == BookingStatus.CANCELLED -> "cancelled"
             reservation.filing == Filing.FILED -> {
-                val name = ledger.trips.find { it.id == reservation.tripId }?.displayName
+                val name = views.find { it.trip.id == reservation.tripId }?.title
                 if (name == null) "to sort" else "on trip $name"
             }
             reservation.filing == Filing.BACKGROUND -> {
@@ -153,7 +154,7 @@ data class Dashboard(
                     view.background.any { it.reservationId == reservation.reservationId }
                 }
                 val host = hosts.firstOrNull { !it.suggested } ?: hosts.firstOrNull()
-                if (host == null) "on no trip" else "during trip ${host.trip.displayName}"
+                if (host == null) "on no trip" else "during trip ${host.title}"
             }
             else -> {
                 val file = files.find { it.reservation.reservationId == reservation.reservationId }
@@ -215,6 +216,7 @@ data class Dashboard(
                     it.state == ItemResult.State.NOT_NEEDED ||
                     it.state == ItemResult.State.HANDLED
             }
+            val stops = TripStops.of(members, cities)
             return TripView(
                 trip = trip,
                 suggested = suggested,
@@ -229,6 +231,8 @@ data class Dashboard(
                 total = checklist.items.size,
                 firstMissing = checklist.items.firstOrNull { it.state == ItemResult.State.MISSING },
                 draft = draft,
+                stops = stops,
+                title = tripTitle(trip, stops),
             )
         }
 

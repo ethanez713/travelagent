@@ -285,7 +285,7 @@ private fun stayRange(first: LocalDate, last: LocalDate, withYear: Boolean): Str
 private fun String.sentence(): String = replaceFirstChar { it.titlecase(Locale.ROOT) }
 
 private const val NAMED_RUNS = 2
-private val MONTH_PREFIX = Regex("""^\d{4}-\d{2} """)
+internal val MONTH_PREFIX = Regex("""^\d{4}-\d{2} """)
 private val DAY_MONTH: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
 private val YEAR_DAY_MONTH: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH)
 private val YEAR_DAY_TIME: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM yyyy HH:mm", Locale.ENGLISH)

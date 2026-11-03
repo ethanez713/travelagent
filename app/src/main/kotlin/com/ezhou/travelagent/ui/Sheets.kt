@@ -188,7 +188,7 @@ fun TripFormSheet(existing: Trip?, act: Act, draft: Boolean = false, onDismiss: 
 @Composable
 fun PendingSheet(view: TripView, act: Act, onDismiss: () -> Unit) {
     val trip = view.trip
-    Sheet("Add to ${trip.displayName}", onDismiss) {
+    Sheet("Add to ${view.title}", onDismiss) {
         view.pending.forEach { booking ->
             ListRow(
                 title = booking.headline(),
@@ -290,7 +290,7 @@ private fun FileSheet(
                 }
             }
             SortStep.OTHER_TRIP -> trips.forEach { view ->
-                ListRow(view.trip.displayName, trailing = { Value(view.usDateLine()) }) {
+                ListRow(view.title, trailing = { Value(view.usDateLine()) }) {
                     act { Actions.file(it, id, view.trip.id) }
                     onDismiss()
                 }

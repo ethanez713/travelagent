@@ -186,10 +186,10 @@ class SheetPagesTest {
         assertEquals(
             listOf(
                 listOf("Booking", "When", "Trip"),
-                listOf("WN 1 ORD→PDX", "21 Nov 2026 08:00", "Portland"),
-                listOf("Corner Bistro", "25–26 Nov 2026", "during Portland"),
-                listOf("WN 2 PDX→ORD", "29 Nov 2026 08:00", "Portland"),
-                listOf("UA 9 ORD→DEN · held", "1 Mar 2027 09:00", "Portland"),
+                listOf("WN 1 ORD→PDX", "21 Nov 2026 08:00", "Portland → Denver"),
+                listOf("Corner Bistro", "25–26 Nov 2026", "during Portland → Denver"),
+                listOf("WN 2 PDX→ORD", "29 Nov 2026 08:00", "Portland → Denver"),
+                listOf("UA 9 ORD→DEN · held", "1 Mar 2027 09:00", "Portland → Denver"),
             ),
             rows.dropLast(1),
         )

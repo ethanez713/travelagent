@@ -63,11 +63,11 @@ object Checklist {
     }
 }
 
-private fun activeMembers(members: List<Reservation>): List<Reservation> = members.filter {
+internal fun activeMembers(members: List<Reservation>): List<Reservation> = members.filter {
     it.supersededBy == null && it.effective().bookingStatus != BookingStatus.CANCELLED
 }
 
-private fun travelLegs(active: List<Reservation>): List<Reservation> = active
+internal fun travelLegs(active: List<Reservation>): List<Reservation> = active
     .filter { it.effective().type.isLeg }
     .sortedWith(compareBy(nullsLast()) { it.effective().start?.value ?: it.effective().end?.value })
 
@@ -85,12 +85,12 @@ private fun legReachingHome(legs: List<Reservation>, cities: Cities): LocalDate?
         .maxOrNull()
 }
 
-private fun Reservation.departureDate(): LocalDate? {
+internal fun Reservation.departureDate(): LocalDate? {
     val parsed = effective().parsed
     return parsed.start?.date ?: parsed.end?.date
 }
 
-private fun Reservation.arrivalDate(): LocalDate? {
+internal fun Reservation.arrivalDate(): LocalDate? {
     val parsed = effective().parsed
     return parsed.end?.date ?: parsed.start?.date
 }

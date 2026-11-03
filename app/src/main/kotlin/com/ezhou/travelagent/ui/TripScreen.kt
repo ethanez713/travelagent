@@ -23,7 +23,6 @@ import ledger.ReservationType
 import ledger.TripView
 import ledger.because
 import ledger.brief
-import ledger.displayName
 import ledger.headline
 import ledger.longDateLine
 import ledger.outsideTrip
@@ -55,7 +54,7 @@ fun TripScreen(
     var alsoOpen by rememberSaveable { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize()) {
-        TopBar(view.trip.displayName, onBack) {
+        TopBar(view.title, onBack) {
             if (!view.draft) IconAction(R.drawable.ic_ellipsis, "Trip actions") {
                 sheet = if (view.suggested) TripSheet.SuggestionMenu else TripSheet.Menu
             }

@@ -15,10 +15,11 @@ object SheetPages {
     fun of(ledger: Ledger, today: LocalDate, places: PlaceDirectory): List<SheetPage> {
         val dashboard = Dashboard.of(ledger, today, places)
         val taken = mutableSetOf(TRIPS, UPCOMING_BOOKINGS)
-        val titled = dashboard.upcoming.filter { !it.draft }.map { view -> view to uniqueTitle(view.trip.displayName, taken) }
+        val titled = dashboard.upcoming.filter { !it.draft }.map { view -> view to uniqueTitle(view.title, taken) }
+        val views = dashboard.upcoming + dashboard.past
         return listOf(SheetPage(TRIPS, summaryRows(titled))) +
             titled.map { (view, title) -> SheetPage(title, tripRows(view)) } +
-            listOf(SheetPage(UPCOMING_BOOKINGS, bookingRows(ledger, today, titled)))
+            listOf(SheetPage(UPCOMING_BOOKINGS, bookingRows(ledger, today, titled, views)))
     }
 
     private fun summaryRows(titled: List<Pair<TripView, String>>): List<List<String>> =
@@ -71,10 +72,11 @@ object SheetPages {
         ledger: Ledger,
         today: LocalDate,
         titled: List<Pair<TripView, String>>,
+        views: List<TripView>,
     ): List<List<String>> {
         val tripOf = titled.flatMap { (view, title) -> view.members.map { it.reservationId to title } }.toMap()
         val duringOf = titled.flatMap { (view, title) -> view.background.map { it.reservationId to title } }.toMap()
-        val tripsById = ledger.trips.associateBy { it.id }
+        val viewsById = views.associateBy { it.trip.id }
         val rows = ledger.reservations
             .filter {
                 it.supersededBy == null && it.filing != Filing.NOT_MINE &&
@@ -85,7 +87,7 @@ object SheetPages {
                 listOf(
                     reservation.label(),
                     reservation.whenLine(withYear = true),
-                    where(reservation, tripOf, duringOf, tripsById),
+                    where(reservation, tripOf, duringOf, viewsById),
                 )
             }
         val body = if (rows.isEmpty()) listOf(listOf("Nothing upcoming.")) else rows
@@ -99,13 +101,13 @@ object SheetPages {
         reservation: Reservation,
         tripOf: Map<String, String>,
         duringOf: Map<String, String>,
-        tripsById: Map<String, Trip>,
+        viewsById: Map<String, TripView>,
     ): String {
         tripOf[reservation.reservationId]?.let { return it }
         if (reservation.filing == Filing.BACKGROUND) {
             return duringOf[reservation.reservationId]?.let { "during $it" }.orEmpty()
         }
-        return reservation.tripId?.let { tripsById[it]?.displayName } ?: NOT_ON_A_TRIP
+        return reservation.tripId?.let { viewsById[it]?.title } ?: NOT_ON_A_TRIP
     }
 
     private fun uniqueTitle(raw: String, taken: MutableSet<String>): String {

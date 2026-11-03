@@ -35,7 +35,6 @@ import ledger.ReservationType
 import ledger.TripView
 import ledger.UnreadMail
 import ledger.WallTime
-import ledger.displayName
 import ledger.headline
 import ledger.standing
 import ledger.usDateLine
@@ -104,7 +103,7 @@ fun BookingScreen(
                             title = "Trip",
                             titleColor = Ink.colors.muted,
                             trailing = {
-                                Value(trip?.trip?.displayName ?: "not on a trip", Ink.colors.heading, Modifier.widthIn(max = 210.dp))
+                                Value(trip?.title ?: "not on a trip", Ink.colors.heading, Modifier.widthIn(max = 210.dp))
                                 Chevron()
                             },
                             onClick = { moving = true },
@@ -125,13 +124,13 @@ fun BookingScreen(
         val id = reservation.reservationId
         Sheet(if (trip == null) "Add to a trip" else "Move to another trip", onDismiss = { moving = false }) {
             trips.filter { it.trip.id != trip?.trip?.id }.forEach { view ->
-                ListRow(view.trip.displayName, trailing = { Value(view.usDateLine()) }) {
+                ListRow(view.title, trailing = { Value(view.usDateLine()) }) {
                     act { Actions.file(it, id, view.trip.id) }
                     moving = false
                 }
             }
             if (trip != null) {
-                AppButton("Take off ${trip.trip.displayName}", Modifier.fillMaxWidth()) {
+                AppButton("Take off ${trip.title}", Modifier.fillMaxWidth()) {
                     act { Actions.unfile(it, id) }
                     moving = false
                 }
@@ -307,7 +306,7 @@ fun BookingFormSheet(
                 AppButton("Sort later", kind = if (trip == null) ButtonKind.PRIMARY else ButtonKind.SECONDARY) { trip = null }
                 trips.forEach { view ->
                     AppButton(
-                        "${view.trip.displayName} · ${view.usDateLine()}",
+                        "${view.title} · ${view.usDateLine()}",
                         kind = if (trip == view.trip.id) ButtonKind.PRIMARY else ButtonKind.SECONDARY,
                     ) { trip = view.trip.id }
                 }

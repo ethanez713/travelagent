@@ -39,7 +39,6 @@ import ledger.because
 import ledger.bookings
 import ledger.brief
 import ledger.countdown
-import ledger.displayName
 import ledger.headline
 import ledger.monthsOut
 import ledger.title
@@ -199,7 +198,7 @@ fun HomeScreen(
                         PaperCard {
                             dashboard.past.forEach { view ->
                                 ListRow(
-                                    title = view.trip.displayName,
+                                    title = view.title,
                                     meta = "${view.usDateLine()} · ${bookings(view.members.size)}",
                                     trailing = { Chevron() },
                                     onClick = { onTrip(view.key) },
@@ -330,7 +329,7 @@ private fun TripCard(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
-                    view.trip.displayName,
+                    view.title,
                     Modifier.weight(1f),
                     style = Ink.type.cardTitle,
                     color = Ink.colors.heading,
