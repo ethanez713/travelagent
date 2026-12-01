@@ -187,7 +187,7 @@ fun HomeScreen(
                     onKeep = { act { Actions.acceptSuggestion(it, view.suggestion()) } },
                     onPending = { sheet = HomeSheet.Pending(view.key) },
                     onPlan = { sheet = HomeSheet.Plan(view.key) },
-                    onSkip = { act { Actions.skipHoliday(it, view.trip.holiday!!) } },
+                    onSkip = { act { Actions.skipDraft(it, view.trip) } },
                 )
             }
 

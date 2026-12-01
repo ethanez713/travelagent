@@ -145,6 +145,22 @@ fun TripFormSheet(
     var to by remember { mutableStateOf(existing?.plannedEnd) }
     var destination by remember { mutableStateOf(existing?.destination.orEmpty()) }
     var picking by remember { mutableStateOf(false) }
+    fun save(asDraft: Boolean) {
+        val where = destination.trim().takeIf { it.isNotEmpty() }
+        val entered = name.trim()
+        // Storing the shown title would freeze an app-given name, which is recomputed from the bookings.
+        val keptName = if (existing != null && entered == shownTitle) existing.name else entered
+        act { ledger ->
+            val edited = existing?.copy(name = keptName, plannedStart = from, plannedEnd = to, destination = where)
+            when {
+                edited == null -> Actions.createTrip(ledger, keptName, from, to, where, draft = asDraft)
+                // A holiday draft is not in the ledger yet, so updateTrip would leave it unstored.
+                draft -> Actions.planDraft(ledger, edited, keepDraft = asDraft)
+                else -> Actions.updateTrip(ledger, edited)
+            }
+        }
+        onDismiss()
+    }
     Sheet(
         when {
             draft -> "Plan ${existing?.name.orEmpty()}"
@@ -168,21 +184,9 @@ fun TripFormSheet(
             Modifier.fillMaxWidth(),
             ButtonKind.PRIMARY,
             enabled = name.isNotBlank(),
-        ) {
-            val where = destination.trim().takeIf { it.isNotEmpty() }
-            val entered = name.trim()
-            // Storing the shown title would freeze an app-given name, which is recomputed from the bookings.
-            val keptName = if (existing != null && entered == shownTitle) existing.name else entered
-            act { ledger ->
-                val edited = existing?.copy(name = keptName, plannedStart = from, plannedEnd = to, destination = where)
-                when {
-                    edited == null -> Actions.createTrip(ledger, keptName, from, to, where)
-                    // A draft is not in the ledger yet, so updateTrip would leave it unstored.
-                    draft -> Actions.planDraft(ledger, edited)
-                    else -> Actions.updateTrip(ledger, edited)
-                }
-            }
-            onDismiss()
+        ) { save(asDraft = false) }
+        if (existing == null || draft) {
+            AppButton("Save as draft", Modifier.fillMaxWidth(), enabled = name.isNotBlank()) { save(asDraft = true) }
         }
     }
     if (picking) {

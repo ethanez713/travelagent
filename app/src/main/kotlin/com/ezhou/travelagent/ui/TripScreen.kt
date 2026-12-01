@@ -82,7 +82,9 @@ fun TripScreen(
                         view.trip.destination?.takeIf { it.isNotBlank() },
                         if (!view.draft && view.total > 0) "${view.done} of ${view.total} steps done" else null,
                         if (view.suggested) "suggested from your bookings" else null,
-                        if (view.draft) "Draft for ${view.trip.name}" else null,
+                        if (!view.draft) null
+                        else if (view.trip.holiday != null) "Draft for ${view.trip.name}"
+                        else "draft",
                     )
                     if (facts.isNotEmpty()) Value(facts.joinToString(" · "))
                 }
@@ -99,8 +101,9 @@ fun TripScreen(
                     AppButton("Plan trip", Modifier.fillMaxWidth(), ButtonKind.PRIMARY) { sheet = TripSheet.Plan }
                 }
                 item {
-                    AppButton("Skip this year", Modifier.fillMaxWidth()) {
-                        act { Actions.skipHoliday(it, view.trip.holiday!!) }
+                    val skip = if (view.trip.holiday != null) "Skip this year" else "Discard draft"
+                    AppButton(skip, Modifier.fillMaxWidth()) {
+                        act { Actions.skipDraft(it, view.trip) }
                         onBack()
                     }
                 }
