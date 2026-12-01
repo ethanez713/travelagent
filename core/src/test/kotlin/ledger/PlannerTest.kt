@@ -1,5 +1,6 @@
 package ledger
 
+import java.time.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -31,6 +32,29 @@ class PlannerTest {
 
         assertEquals(draft.id, Planner.propose(outsideDraft, ledger.trips, ledger, cities)?.id)
         assertNull(Planner.propose(outsideBooked, ledger.trips, ledger, cities))
+    }
+
+    @Test
+    fun `a stored draft catches a booking one day outside and not two`() {
+        val draft = trip(name = "Maybe", start = "2026-11-01", end = "2026-11-10").copy(draft = true)
+        val ledger = Ledger(trips = listOf(draft))
+        val next = reservation(flight(departure = "2026-11-11T08:00", number = "1", confirmation = "ONE"), "one")
+        val later = reservation(flight(departure = "2026-11-12T08:00", number = "2", confirmation = "TWO"), "two")
+
+        assertEquals(draft.id, Planner.propose(next, ledger.trips, ledger, cities)?.id)
+        assertNull(Planner.propose(later, ledger.trips, ledger, cities))
+    }
+
+    @Test
+    fun `a past booking filed by a scan turns its draft into a trip`() {
+        val draft = trip(name = "Maybe", start = "2026-11-01", end = "2026-11-10").copy(draft = true)
+        val booking = reservation(flight(departure = "2026-11-05T08:00", number = "3", confirmation = "PAST"), "past")
+        val ledger = Ledger(trips = listOf(draft), reservations = listOf(booking))
+
+        val filed = Absorb.fileThePast(ledger, LocalDate.parse("2026-12-01"), cities)
+
+        assertEquals(draft.id, filed.reservations.single().tripId)
+        assertEquals(listOf(draft.copy(draft = false)), filed.trips)
     }
 
     @Test

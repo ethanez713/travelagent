@@ -226,6 +226,8 @@ data class Trip(
     val customItems: List<CustomItem> = emptyList(),
     /** Occurrence key (`holidayId:year`), or null. */
     val holiday: String? = null,
+    /** A placeholder not yet committed to, added by hand or computed from a holiday. */
+    val draft: Boolean = false,
 ) {
     val plannedSpan: ClosedRange<LocalDate>? get() {
         val from = plannedStart ?: return null

@@ -9,6 +9,16 @@ import kotlin.test.assertTrue
 
 class LedgerCodecTest {
     @Test
+    fun `a trip's draft flag survives a round trip and is false in a ledger without it`() {
+        val ledger = Actions.createTrip(Ledger(), "Maybe", draft = true)
+        val text = LedgerCodec.encode(ledger)
+
+        assertEquals(ledger, LedgerCodec.decode(text))
+        val without = text.replace(Regex(""",\s*"draft": true"""), "")
+        assertEquals(false, LedgerCodec.decode(without).trips.single().draft)
+    }
+
+    @Test
     fun `a ledger with every field populated round trips equal`() {
         val planned = trip(name = "Portland", start = "2026-11-21", end = "2026-11-29").copy(
             id = "trip_fixed",

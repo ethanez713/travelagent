@@ -17,11 +17,11 @@ data class TripView(
     val firstMissing: ItemResult?,
     /** Inbox bookings proposed for this trip; a suggested trip's are its members. */
     val pending: List<Reservation> = emptyList(),
-    /** Computed for an enabled holiday. It is not stored until someone plans it. */
-    val draft: Boolean = false,
     val stops: List<Stop> = emptyList(),
     val title: String = trip.displayName,
-)
+) {
+    val draft: Boolean get() = trip.draft
+}
 
 sealed class InboxItem {
     data class File(
@@ -68,10 +68,10 @@ data class Dashboard(
                 view(trip, members, cities, ledger, trip.suggested)
             }
             val draftTrips = holidayDrafts(ledger, today, real)
-            val draftIds = draftTrips.map { it.id }.toSet()
             val draftViews = draftTrips.map { trip ->
-                view(trip, emptyList(), cities, ledger, suggested = false, draft = true)
+                view(trip, emptyList(), cities, ledger, suggested = false)
             }
+            val draftIds = (ledger.trips + draftTrips).filter { it.draft }.map { it.id }.toSet()
             val inboxTravel = ledger.reservations.filter { r ->
                 val effective = r.effective()
                 r.filing == Filing.INBOX && r.supersededBy == null &&
@@ -190,6 +190,7 @@ data class Dashboard(
                     destination = holiday.destination,
                     id = "trip_" + slug(next.key),
                     holiday = next.key,
+                    draft = true,
                 )
             }
         }
@@ -207,7 +208,6 @@ data class Dashboard(
             cities: Cities,
             ledger: Ledger,
             suggested: Boolean,
-            draft: Boolean = false,
         ): TripView {
             val span = TripDates.of(trip, members, cities)
             val checklist = Checklist.evaluate(trip, members, cities)
@@ -230,7 +230,6 @@ data class Dashboard(
                 done = done,
                 total = checklist.items.size,
                 firstMissing = checklist.items.firstOrNull { it.state == ItemResult.State.MISSING },
-                draft = draft,
                 stops = stops,
                 title = tripTitle(trip, stops),
             )

@@ -10,7 +10,10 @@ object Actions {
         start: LocalDate? = null,
         end: LocalDate? = null,
         destination: String? = null,
-    ): Ledger = ledger.copy(trips = ledger.trips + Trip(name, start, end, destination = destination))
+        draft: Boolean = false,
+    ): Ledger = ledger.copy(
+        trips = ledger.trips + Trip(name, start, end, destination = destination, draft = draft),
+    )
 
     fun updateTrip(ledger: Ledger, trip: Trip): Ledger =
         ledger.copy(trips = ledger.trips.map { if (it.id == trip.id) trip else it })
@@ -24,10 +27,19 @@ object Actions {
         return ledger.copy(trips = ledger.trips.map { if (it.id == tripId) it.copy(name = kept) else it })
     }
 
-    fun planDraft(ledger: Ledger, trip: Trip): Ledger = ledger.copy(
-        trips = if (ledger.trips.none { it.id == trip.id }) ledger.trips + trip
-        else ledger.trips.map { if (it.id == trip.id) trip else it },
-    )
+    /** Stores [trip] whether or not the ledger already has it. */
+    fun planDraft(ledger: Ledger, trip: Trip, keepDraft: Boolean = false): Ledger {
+        val saved = trip.copy(draft = keepDraft)
+        return ledger.copy(
+            trips = if (ledger.trips.none { it.id == saved.id }) ledger.trips + saved
+            else ledger.trips.map { if (it.id == saved.id) saved else it },
+        )
+    }
+
+    fun skipDraft(ledger: Ledger, trip: Trip): Ledger = when {
+        ledger.trips.any { it.id == trip.id } -> deleteTrip(ledger, trip.id)
+        else -> trip.holiday?.let { skipHoliday(ledger, it) } ?: ledger
+    }
 
     fun deleteTrip(ledger: Ledger, tripId: String): Ledger {
         // Otherwise the same holiday comes straight back as a draft.

@@ -67,7 +67,9 @@ object Absorb {
             val tripId = proposed[r.reservationId]?.id ?: clustered[r.reservationId]
             if (tripId == null) r else r.copy(tripId = tripId, filing = Filing.FILED)
         }
-        return ledger.copy(trips = ledger.trips + created, reservations = reservations)
+        val filedInto = proposed.values.mapNotNullTo(HashSet()) { it?.id }
+        val trips = ledger.trips.map { if (it.draft && it.id in filedInto) it.copy(draft = false) else it }
+        return ledger.copy(trips = trips + created, reservations = reservations)
     }
 
     private fun mergeUnread(ledger: Ledger, stubs: List<Reservation>, flagged: Set<String>): List<UnreadMail> {

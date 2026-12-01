@@ -9,7 +9,7 @@ object Planner {
         return trips.mapNotNull { trip ->
             val window = tripWindow(trip, ledger, cities) ?: return@mapNotNull null
             // A draft is a guess about a holiday, so only a booking next to its block is taken for it.
-            val widen = if (hasTravelFiled(trip, ledger) || ledger.trips.none { it.id == trip.id }) 1L else 7L
+            val widen = if (trip.draft || hasTravelFiled(trip, ledger)) 1L else 7L
             val widened = window.candidate.start.minusDays(widen)..window.candidate.endInclusive.plusDays(widen)
             if (!overlaps(span, widened)) null
             else Ranked(trip, window.candidate, overlaps(span, window.real))

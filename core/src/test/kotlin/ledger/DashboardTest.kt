@@ -466,6 +466,18 @@ class DashboardTest {
     }
 
     @Test
+    fun `a stored draft shows as one, replaces the holiday draft it covers, and is not exported`() {
+        val manual = trip(name = "Maybe Lisbon", start = "2026-11-21", end = "2026-11-29").copy(draft = true)
+        val ledger = Ledger(trips = listOf(manual))
+        val today = LocalDate.parse("2026-11-02")
+        val dashboard = Dashboard.of(ledger, today, PlaceDirectory.airports)
+
+        assertTrue(dashboard.upcoming.single { it.trip.id == manual.id }.draft)
+        assertTrue(dashboard.upcoming.none { it.trip.holiday == "thanksgiving:2026" })
+        assertTrue("Maybe Lisbon" !in SheetPages.of(ledger, today, PlaceDirectory.airports).toString())
+    }
+
+    @Test
     fun `a skipped holiday has no draft until it is restored`() {
         val today = LocalDate.parse("2026-11-02")
         val skipped = Actions.skipHoliday(Ledger(), "christmas:2026")

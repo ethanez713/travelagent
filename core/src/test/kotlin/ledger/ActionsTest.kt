@@ -238,7 +238,7 @@ class ActionsTest {
         val once = Actions.planDraft(Ledger(trips = listOf(other)), draft)
         val twice = Actions.planDraft(once, draft)
 
-        assertEquals(listOf(other, draft), once.trips)
+        assertEquals(listOf(other, draft.copy(draft = false)), once.trips)
         assertEquals(once, twice)
         val renamed = Actions.planDraft(once, draft.copy(name = "Friendsgiving"))
         assertEquals(listOf(other.id, draft.id), renamed.trips.map { it.id })
@@ -261,6 +261,28 @@ class ActionsTest {
         assertTrue(
             Dashboard.of(deleted, today, PlaceDirectory.airports).upcoming.none { it.trip.holiday == "thanksgiving:2026" },
         )
+    }
+
+    @Test
+    fun `a draft saved as a draft stays one until it is planned`() {
+        val made = Actions.createTrip(Ledger(), "Lisbon", draft = true)
+        val moved = made.trips.single().copy(destination = "Lisbon")
+
+        val kept = Actions.planDraft(made, moved, keepDraft = true)
+        assertEquals(listOf(moved), kept.trips)
+        assertEquals(listOf(moved.copy(draft = false)), Actions.planDraft(kept, moved).trips)
+    }
+
+    @Test
+    fun `skipping a draft deletes a stored one and skips its holiday`() {
+        val manual = Actions.createTrip(Ledger(), "Lisbon", draft = true)
+        assertEquals(Ledger(), Actions.skipDraft(manual, manual.trips.single()))
+
+        val holiday = thanksgivingDraft()
+        val skipped = Ledger(skippedHolidays = setOf("thanksgiving:2026"))
+        assertEquals(skipped, Actions.skipDraft(Ledger(), holiday))
+        val stored = Actions.planDraft(Ledger(), holiday, keepDraft = true)
+        assertEquals(skipped, Actions.skipDraft(stored, holiday))
     }
 
     private fun thanksgivingDraft(): Trip = Dashboard.of(Ledger(), LocalDate.parse("2026-11-02"), PlaceDirectory.airports)
