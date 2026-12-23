@@ -11,8 +11,8 @@ import ledger.SheetPage
 import ledger.SheetPages
 
 /**
- * Rewrites the app's spreadsheet from the ledger. The sheet is never read back: a stored id that
- * Sheets answers 404 for was trashed, and a new spreadsheet replaces it.
+ * Rewrites the app's spreadsheet from the ledger. The sheet is never read back, and one you
+ * trashed or deleted is replaced by a new one.
  */
 class SheetExport(private val drive: DriveApi, private val sheets: SheetsApi) {
 
@@ -31,8 +31,9 @@ class SheetExport(private val drive: DriveApi, private val sheets: SheetsApi) {
         write(id, pages)
     }
 
+    /** Drive is asked first because Sheets goes on opening a file that is in the trash. */
     private suspend fun open(id: String): Spreadsheet? = try {
-        sheets.get(id)
+        if (drive.getFile(id).trashed == true) null else sheets.get(id)
     } catch (failure: GoogleApiException) {
         if (failure.status == 404) null else throw failure
     }
@@ -73,7 +74,7 @@ class SheetExport(private val drive: DriveApi, private val sheets: SheetsApi) {
             spreadsheetId,
             BatchUpdateValuesRequest(
                 valueInputOption = "RAW",
-                data = pages.map { page -> ValueRange.of("${quoted(page.title)}!A1", page.rows) },
+                data = pages.map { page -> ValueRange("${quoted(page.title)}!A1", page.rows) },
             ),
         )
     }

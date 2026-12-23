@@ -7,7 +7,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 
 /**
- * Google's REST surface uses custom-method URLs like `…/values:batchGet`. The colon is legal in
+ * Google's REST surface uses custom-method URLs like `…/values:batchClear`. The colon is legal in
  * a path segment but is exactly the character an HTTP client is liable to percent-encode, and a
  * `%3A` here is a 404 that only appears against the live API.
  */
@@ -17,16 +17,6 @@ class UrlShapeTest {
     fun `custom-method colons survive into the request line`() = runBlocking {
         TestServer().use { server ->
             val sheets = server.api<SheetsApi>()
-
-            server.enqueue("""{"valueRanges":[]}""")
-            sheets.batchGetValues("sheet1", listOf("Trips!A1:E", "Reservations!A1:W"))
-            val read = server.server.takeRequest().path!!
-            assertEquals(
-                "/v4/spreadsheets/sheet1/values:batchGet" +
-                    "?ranges=Trips%21A1%3AE&ranges=Reservations%21A1%3AW" +
-                    "&valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=FORMATTED_STRING",
-                read,
-            )
 
             server.enqueue("""{}""")
             sheets.batchUpdate("sheet1", buildJsonObject { })
@@ -45,10 +35,9 @@ class UrlShapeTest {
             server.api<GmailApi>().profile()
             assertEquals("/gmail/v1/users/me/profile", server.server.takeRequest().path)
 
-            server.enqueue("""{"files":[]}""")
-            server.api<DriveApi>().listFiles("name = 'Ledger'")
-            val drive = server.server.takeRequest().path!!
-            assertEquals("/drive/v3/files", drive.substringBefore('?'))
+            server.enqueue("""{"id":"f1","trashed":false}""")
+            server.api<DriveApi>().getFile("f1")
+            assertEquals("/drive/v3/files/f1?fields=id%2Ctrashed", server.server.takeRequest().path)
         }
     }
 

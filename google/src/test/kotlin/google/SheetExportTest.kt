@@ -64,10 +64,17 @@ class SheetExportTest {
     }
 
     @Test
-    fun `a trashed spreadsheet is created again instead of failing`() = runBlocking {
+    fun `a deleted spreadsheet is created again instead of failing`() =
+        assertReplaced("""{"error":{"code":404,"message":"File not found."}}""", 404)
+
+    @Test
+    fun `a spreadsheet in the trash is replaced, though Sheets would still open it`() =
+        assertReplaced("""{"id":"gone","trashed":true}""", 200)
+
+    private fun assertReplaced(answer: String, code: Int) = runBlocking {
         val ledger = ledger("Tokyo").let { it.copy(settings = it.settings.copy(exportSheetId = "gone")) }
         TestServer().use { server ->
-            server.enqueue("""{"error":{"code":404,"message":"Requested entity was not found."}}""", 404)
+            server.enqueue(answer, code)
             server.enqueue("""{"id":"fresh"}""")
             server.enqueue(spreadsheet("fresh", sheet(0, "Sheet1")))
             server.enqueue("{}")
@@ -80,7 +87,7 @@ class SheetExportTest {
 
             val requests = server.requests()
             assertEquals(listOf("fresh"), created)
-            assertTrue(requests.first().path!!.startsWith("/v4/spreadsheets/gone"))
+            assertTrue(requests.first().path!!.startsWith("/drive/v3/files/gone"))
             assertEquals("POST", requests[1].method)
             assertTrue(requests[1].path!!.startsWith("/drive/v3/files"))
             assertTrue(requests.drop(2).all { it.path!!.contains("/fresh") || it.path!!.contains("fresh") })
@@ -96,6 +103,7 @@ class SheetExportTest {
     fun `stale tabs are removed and missing tabs are added before the clear`() = runBlocking {
         val ledger = ledger("Tokyo").let { it.copy(settings = it.settings.copy(exportSheetId = "keep")) }
         TestServer().use { server ->
+            server.enqueue("""{"id":"keep","trashed":false}""")
             server.enqueue(spreadsheet("keep", sheet(0, "Sheet1"), sheet(4, "Old trip"), sheet(7, "Trips")))
             server.enqueue("{}")
             server.enqueue("""{"clearedRanges":[]}""")
@@ -107,8 +115,8 @@ class SheetExportTest {
 
             val requests = server.requests()
             assertTrue(created.isEmpty())
-            assertTrue(requests.none { it.path!!.startsWith("/drive/v3/files") })
-            val structure = requests[1]
+            assertTrue(requests.none { it.method == "POST" && it.path!!.startsWith("/drive/v3/files") })
+            val structure = requests[2]
             val (added, deleted) = tabs(structure)
             assertEquals(listOf("Tokyo", "Upcoming bookings"), added)
             assertEquals(setOf(0, 4), deleted.toSet())
@@ -116,9 +124,9 @@ class SheetExportTest {
             assertAddsBeforeDeletes(structure)
             assertEquals(
                 SheetPages.of(ledger, today, places).map { "'${it.title}'" },
-                clearRanges(requests[2]),
+                clearRanges(requests[3]),
             )
-            val written = writtenRows(requests[3])
+            val written = writtenRows(requests[4])
             assertEquals(listOf("Trip", "Dates", "Checklist done", "Missing"), written.getValue("Trips").first())
             assertEquals(listOf("Item", "Status", "Detail"), written.getValue("Tokyo").first())
             assertEquals(listOf("Booking", "When", "Trip"), written.getValue("Upcoming bookings").first())
@@ -129,6 +137,7 @@ class SheetExportTest {
     fun `an export onto the same tabs still clears and rewrites them`() = runBlocking {
         val ledger = ledger("Tokyo").let { it.copy(settings = it.settings.copy(exportSheetId = "keep")) }
         TestServer().use { server ->
+            server.enqueue("""{"id":"keep","trashed":false}""")
             server.enqueue(spreadsheet("keep", sheet(1, "Upcoming bookings"), sheet(2, "Tokyo"), sheet(3, "Trips")))
             server.enqueue("{}")
             server.enqueue("""{"clearedRanges":[]}""")
@@ -137,10 +146,10 @@ class SheetExportTest {
             SheetExport(server.api<DriveApi>(), server.api<SheetsApi>()).export(ledger, today, places) {}
 
             val requests = server.requests()
-            assertEquals(3, requests.size)
-            assertTrue(requests[1].path!!.contains("values:batchClear"))
-            assertEquals(listOf("'Trips'", "'Tokyo'", "'Upcoming bookings'"), clearRanges(requests[1]))
-            assertEquals("RAW", valueInput(requests[2]))
+            assertEquals(4, requests.size)
+            assertTrue(requests[2].path!!.contains("values:batchClear"))
+            assertEquals(listOf("'Trips'", "'Tokyo'", "'Upcoming bookings'"), clearRanges(requests[2]))
+            assertEquals("RAW", valueInput(requests[3]))
         }
     }
 
