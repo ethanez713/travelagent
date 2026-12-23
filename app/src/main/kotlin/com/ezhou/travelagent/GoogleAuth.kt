@@ -6,6 +6,7 @@ import google.AccessTokens
 import google.GoogleApis
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import ledger.ReAuthRequired
 import org.json.JSONObject
 import net.openid.appauth.AuthorizationException
 import net.openid.appauth.AuthorizationRequest
@@ -16,12 +17,11 @@ import net.openid.appauth.ResponseTypeValues
 import okhttp3.FormBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import java.io.IOException
 import java.time.Instant
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlin.coroutines.suspendCoroutine
-
-class ReAuthRequired(message: String) : IllegalStateException(message)
 
 object GoogleAuth {
 
@@ -53,7 +53,6 @@ object GoogleAuth {
 
     suspend fun complete(
         service: AuthorizationService,
-        clientId: String,
         data: Intent,
     ): TokenStore.StoredAccount {
         val ex = AuthorizationException.fromIntent(data)
@@ -78,7 +77,6 @@ object GoogleAuth {
             ?: throw ReAuthRequired("Google returned no access token")
         val email = withContext(Dispatchers.IO) {
             GoogleApis(AccessTokens { access }).gmail.profile().emailAddress
-                ?: throw ReAuthRequired("Gmail profile had no address")
         }
         return TokenStore.StoredAccount(email, refresh)
     }
@@ -106,9 +104,10 @@ class RefreshingTokens(
             val request = Request.Builder().url("https://oauth2.googleapis.com/token").post(body).build()
             http.newCall(request).execute().use { response ->
                 val text = response.body?.string().orEmpty()
-                if (!response.isSuccessful) {
-                    throw ReAuthRequired("token endpoint returned ${response.code}")
+                if (response.code == 400 || response.code == 401) {
+                    throw ReAuthRequired("Google no longer accepts the saved sign-in")
                 }
+                if (!response.isSuccessful) throw IOException("token endpoint returned ${response.code}")
                 val obj = JSONObject(text)
                 val token = obj.optString("access_token").ifBlank {
                     throw ReAuthRequired("token endpoint omitted access_token")
@@ -121,5 +120,3 @@ class RefreshingTokens(
         }
     }
 }
-
-

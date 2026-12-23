@@ -1,6 +1,7 @@
 package com.ezhou.travelagent
 
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -28,7 +29,9 @@ import com.ezhou.travelagent.ui.ButtonKind
 import com.ezhou.travelagent.ui.Ink
 import com.ezhou.travelagent.ui.InkTheme
 import com.ezhou.travelagent.ui.Space
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import net.openid.appauth.AuthorizationService
 
 class MainActivity : ComponentActivity() {
@@ -67,40 +70,42 @@ private fun Shell(service: AuthorizationService, store: TokenStore, clientId: St
     fun ready(email: String): Ui = Ui.Ready(email, LedgerRepository.get(context))
 
     suspend fun restore(): Ui = try {
-        store.load()?.let { ready(it.email) } ?: Ui.Disconnected
+        withContext(Dispatchers.IO) { store.load()?.let { ready(it.email) } ?: Ui.Disconnected }
     } catch (failure: Exception) {
         Ui.Failed(failure.message ?: failure.javaClass.simpleName)
+    }
+
+    // A reconnect that fails leaves the account that was already connected in place.
+    fun connectFailed(message: String) {
+        if (ui is Ui.Ready) Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+        else ui = Ui.Failed(message)
     }
 
     LaunchedEffect(Unit) { ui = restore() }
 
     val authLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        val data = result.data
-        if (data == null) {
-            // Backing out of a reconnect leaves the account that was already connected in place.
-            if (ui !is Ui.Ready) ui = Ui.Failed("consent was cancelled")
-            return@rememberLauncherForActivityResult
-        }
+        val data = result.data ?: return@rememberLauncherForActivityResult connectFailed("consent was cancelled")
         scope.launch {
-            ui = try {
-                val account = GoogleAuth.complete(service, clientId, data)
-                store.save(account)
-                ready(account.email)
+            try {
+                val account = GoogleAuth.complete(service, data)
+                ui = withContext(Dispatchers.IO) {
+                    store.save(account)
+                    ready(account.email)
+                }
             } catch (failure: Exception) {
-                Ui.Failed(failure.message ?: failure.javaClass.simpleName)
+                connectFailed(failure.message ?: failure.javaClass.simpleName)
             }
         }
     }
 
     fun connect() {
         if (clientId.isBlank()) {
-            ui = Ui.Failed("missing Android OAuth client id")
-            return
+            return connectFailed("missing Android OAuth client id")
         }
         try {
             authLauncher.launch(GoogleAuth.authorizationIntent(service, clientId))
         } catch (failure: Exception) {
-            ui = Ui.Failed(failure.message ?: failure.javaClass.simpleName)
+            connectFailed(failure.message ?: failure.javaClass.simpleName)
         }
     }
 

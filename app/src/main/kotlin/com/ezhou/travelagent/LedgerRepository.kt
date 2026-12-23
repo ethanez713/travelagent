@@ -3,7 +3,11 @@ package com.ezhou.travelagent
 import android.content.Context
 import android.util.AtomicFile
 import java.io.File
+import java.io.FileNotFoundException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Mutex
@@ -20,16 +24,22 @@ class LedgerRepository private constructor(file: File) {
 
     private val atomic = AtomicFile(file)
     private val mutex = Mutex()
-    private val current = MutableStateFlow(read(file))
+    private val current = MutableStateFlow(read())
 
     val state: StateFlow<Ledger> = current
 
+    /** Outlives the screens, so leaving one does not cancel the edit just made on it. */
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
     /** Persists before it publishes, so nothing on screen is ever ahead of the disk. */
     suspend fun update(transform: (Ledger) -> Ledger): Ledger = mutex.withLock {
-        val next = transform(current.value)
-        withContext(Dispatchers.IO) { write(next) }
-        current.value = next
-        next
+        // Once written it must be published, or the next edit starts from the old ledger.
+        withContext(NonCancellable + Dispatchers.IO) {
+            transform(current.value).also { next ->
+                write(next)
+                current.value = next
+            }
+        }
     }
 
     private fun write(ledger: Ledger) {
@@ -47,8 +57,12 @@ class LedgerRepository private constructor(file: File) {
      * An absent file is a new ledger. An unreadable one throws rather than reading as empty,
      * because the next write would then replace the user's trips with nothing.
      */
-    private fun read(file: File): Ledger =
-        if (!file.exists()) Ledger() else LedgerCodec.decode(atomic.readFully().toString(Charsets.UTF_8))
+    private fun read(): Ledger = try {
+        // Asked of AtomicFile rather than the filesystem: after a crash the ledger can be in its backup.
+        LedgerCodec.decode(atomic.readFully().toString(Charsets.UTF_8))
+    } catch (_: FileNotFoundException) {
+        Ledger()
+    }
 
     companion object {
         const val FILE_NAME = "ledger.json"

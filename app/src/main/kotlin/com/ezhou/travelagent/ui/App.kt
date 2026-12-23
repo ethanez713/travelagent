@@ -1,5 +1,6 @@
 package com.ezhou.travelagent.ui
 
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -10,7 +11,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -18,6 +18,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.work.WorkManager
 import com.ezhou.travelagent.LedgerRepository
 import com.ezhou.travelagent.ScanWorker
+import java.io.IOException
 import java.time.LocalDate
 import kotlinx.coroutines.launch
 import ledger.Dashboard
@@ -39,12 +40,10 @@ private sealed interface Screen {
 @Composable
 fun App(email: String, repository: LedgerRepository, onReconnect: () -> Unit) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val ledger by repository.state.collectAsStateWithLifecycle()
     val today = LocalDate.now()
     val dashboard = remember(ledger, today) { Dashboard.of(ledger, today, PlaceDirectory.airports) }
-    val scans by WorkManager.getInstance(context)
-        .getWorkInfosForUniqueWorkFlow(ScanWorker.NAME)
+    val scans by remember { WorkManager.getInstance(context).getWorkInfosForUniqueWorkFlow(ScanWorker.NAME) }
         .collectAsStateWithLifecycle(initialValue = emptyList())
     val scan = scans.lastOrNull()
 
@@ -53,7 +52,15 @@ fun App(email: String, repository: LedgerRepository, onReconnect: () -> Unit) {
     var homeMode by remember { mutableStateOf(HOME_LIST) }
     var pastOpen by remember { mutableStateOf(false) }
     val back: () -> Unit = { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
-    val act: Act = { transform -> scope.launch { repository.update(transform) } }
+    val act: Act = { transform -> 
+        repository.scope.launch {
+            try {
+                repository.update(transform)
+            } catch (failure: IOException) {
+                Toast.makeText(context, "Not saved: ${failure.message}", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
     BackHandler(enabled = stack.size > 1, onBack = back)
 
     Box(Modifier.fillMaxSize().background(Ink.colors.bgApp).safeDrawingPadding()) {

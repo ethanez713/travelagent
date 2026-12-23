@@ -10,6 +10,7 @@ import com.google.crypto.tink.aead.AeadConfig
 import com.google.crypto.tink.integration.android.AndroidKeysetManager
 import kotlinx.coroutines.flow.first
 import org.json.JSONObject
+import java.security.GeneralSecurityException
 import java.util.Base64
 
 private val Context.tokenDataStore by preferencesDataStore("tokens")
@@ -22,10 +23,11 @@ class TokenStore(context: Context) {
 
     private val app = context.applicationContext
     private val blobKey = stringPreferencesKey("blob")
-    private val aead: Aead by lazy {
+
+    private fun aead(): Aead {
         AeadConfig.register()
-        AndroidKeysetManager.Builder()
-            .withSharedPref(app, "tink_keyset", "trip_ledger")
+        return AndroidKeysetManager.Builder()
+            .withSharedPref(app, "tink_keyset", KEYSET_PREFERENCES)
             .withKeyTemplate(KeyTemplates.get("AES256_GCM"))
             .withMasterKeyUri("android-keystore://trip_ledger_master")
             .build()
@@ -35,7 +37,15 @@ class TokenStore(context: Context) {
 
     suspend fun load(): StoredAccount? {
         val encoded = app.tokenDataStore.data.first()[blobKey] ?: return null
-        val plain = aead.decrypt(Base64.getDecoder().decode(encoded), AD)
+        val plain = try {
+            aead().decrypt(Base64.getDecoder().decode(encoded), AD)
+        } catch (_: GeneralSecurityException) {
+            // Android dropped the Keystore key. Nothing can read the token again, and the
+            // keyset has to go with it or the next sign-in could not be saved either.
+            app.tokenDataStore.edit { it.remove(blobKey) }
+            app.deleteSharedPreferences(KEYSET_PREFERENCES)
+            return null
+        }
         val json = JSONObject(String(plain, Charsets.UTF_8))
         val email = json.optString("email").ifBlank { return null }
         val refresh = json.optString("refreshToken").ifBlank { return null }
@@ -47,17 +57,14 @@ class TokenStore(context: Context) {
             .put("email", account.email)
             .put("refreshToken", account.refreshToken)
             .toString()
-        val cipher = aead.encrypt(json.toByteArray(Charsets.UTF_8), AD)
+        val cipher = aead().encrypt(json.toByteArray(Charsets.UTF_8), AD)
         app.tokenDataStore.edit { it[blobKey] = Base64.getEncoder().encodeToString(cipher) }
-    }
-
-    suspend fun clear() {
-        app.tokenDataStore.edit { it.remove(blobKey) }
     }
 
     data class StoredAccount(val email: String, val refreshToken: String)
 
     private companion object {
+        const val KEYSET_PREFERENCES = "trip_ledger"
         val AD = "trip-ledger-tokens".toByteArray(Charsets.UTF_8)
     }
 }
