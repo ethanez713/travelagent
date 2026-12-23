@@ -49,4 +49,21 @@ class PlacedReservationTest {
         assertNull(placed.fromPlaceId)
         assertNull(placed.toPlaceId)
     }
+
+    @Test
+    fun `a place you corrected moves its end's zone and id with it`() {
+        val booked = Reservation.of(
+            flight(from = "San Francisco (SFO)", to = "Tokyo Narita (NRT)").copy(end = WallTime.parse("2026-11-04T14:55")),
+            origin("m1", "2026-09-01T00:00:00Z"),
+        )
+        val corrected = booked.copy(edits = mapOf(EditableField.TO to "Lisbon (LIS)")).effective()
+
+        assertEquals("place_lis", corrected.toPlaceId)
+        assertEquals("Europe/Lisbon", corrected.end?.timezone)
+        assertEquals("America/Los_Angeles", corrected.start?.timezone)
+
+        val unknown = booked.copy(edits = mapOf(EditableField.TO to "Somewhere")).effective()
+        assertNull(unknown.toPlaceId)
+        assertNull(unknown.end?.timezone)
+    }
 }

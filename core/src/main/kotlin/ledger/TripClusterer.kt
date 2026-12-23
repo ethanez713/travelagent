@@ -38,7 +38,8 @@ object TripClusterer {
         maxTripDays: Long = DEFAULT_MAX_TRIP_DAYS,
         cities: Cities? = null,
     ): List<Suggestion> {
-        val candidates = reservations
+        val originals = reservations.associateBy { it.reservationId }
+        val candidates = reservations.map { it.effective() }
             .filter { it.tripId == null && it.dateSpan != null && it.bookingStatus != BookingStatus.CANCELLED }
             .sortedBy { it.dateSpan!!.start }
 
@@ -58,7 +59,10 @@ object TripClusterer {
             val where = cities?.takeIf { it.home.isNotEmpty() }?.let { awayCity(members, it) }
                 ?: destination(members, places)
             val name = uniqueName(start, where, used)
-            Suggestion(Trip(name, start, end, suggested = true), members)
+            Suggestion(
+                Trip(name, start, end, suggested = true),
+                members.map { originals.getValue(it.reservationId) },
+            )
         }
     }
 

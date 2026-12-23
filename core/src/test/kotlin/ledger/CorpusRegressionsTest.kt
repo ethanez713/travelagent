@@ -122,4 +122,17 @@ class CorpusRegressionsTest {
         assertEquals("2027-01 Denver",
             TripClusterer.suggest(legs, PlaceDirectory.airports, cities = home).single().trip.name)
     }
+
+    @Test
+    fun `a past booking whose date you corrected is filed by that date`() {
+        val row = reservation(flight(departure = "2026-11-03T11:20"), "m1")
+            .copy(edits = mapOf(EditableField.START to "2026-08-03T11:20"))
+        val result = Absorb.fileThePast(
+            Ledger(reservations = listOf(row)),
+            LocalDate.parse("2026-10-01"),
+            Cities(PlaceDirectory.airports, emptyList()),
+        )
+
+        assertEquals("2026-08 Narita", result.trips.single().name)
+    }
 }

@@ -251,10 +251,11 @@ data class Dashboard(
                 it.supersededBy == null && (it.filing == Filing.FILED || it.filing == Filing.INBOX)
             }
             val byId = pool.associateBy { it.reservationId }
+            val corrected = pool.map { it.effective() }
             val seen = mutableSetOf<Pair<String, String>>()
             val found = mutableListOf<InboxItem.Change>()
-            for (signal in pool) {
-                val others = pool.filter { it.reservationId != signal.reservationId }
+            for (signal in corrected) {
+                val others = corrected.filter { it.reservationId != signal.reservationId }
                 for (candidate in SoftMatch.candidates(signal, others)) {
                     val ids = candidate.reservationIds
                     if (ids.size < 2) continue

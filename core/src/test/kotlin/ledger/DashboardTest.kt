@@ -569,4 +569,31 @@ class DashboardTest {
         assertFalse(file.proposedIsDraft)
         assertTrue(file.proposedIsSuggested)
     }
+
+    @Test
+    fun `a date you typed onto an undated booking puts it in a suggested trip`() {
+        val undated = reservation(
+            flight(number = "3", confirmation = "U", from = "Chicago O'Hare (ORD)", to = "Lisbon (LIS)").copy(start = null),
+            "undated",
+        ).copy(edits = mapOf(EditableField.START to "2026-12-01T09:00"))
+        val dashboard = Dashboard.of(
+            Ledger(settings = Settings(homePlaces = listOf("Chicago"), holidays = emptyList()), reservations = listOf(undated)),
+            LocalDate.parse("2026-11-01"),
+            PlaceDirectory.airports,
+        )
+
+        assertEquals("Lisbon", dashboard.upcoming.single { it.suggested }.title)
+    }
+
+    @Test
+    fun `a corrected reference no longer reads as a change to another booking`() {
+        val was = reservation(flight(number = "1", departure = "2026-12-01T09:00"), "m1")
+        val now = reservation(flight(number = "2", departure = "2026-12-01T12:00"), "m2")
+        fun changes(vararg rows: Reservation) = Dashboard.of(
+            Ledger(reservations = rows.toList()), LocalDate.parse("2026-11-01"), PlaceDirectory.airports,
+        ).inbox.count { it is InboxItem.Change }
+
+        assertEquals(1, changes(was, now))
+        assertEquals(0, changes(was, now.copy(edits = mapOf(EditableField.CONFIRMATION to "OTHER1"))))
+    }
 }

@@ -128,12 +128,27 @@ data class Reservation(
         return if (to < from) to..from else from..to
     }
 
-    /** Parsed fields with [edits] laid over them. An edit that does not parse is skipped. */
+    /**
+     * Parsed fields with [edits] laid over them, and the place ids and zones that follow from
+     * them. An edit that does not parse is skipped.
+     */
     fun effective(): Reservation {
         if (edits.isEmpty()) return this
-        var next = parsed
-        for ((field, value) in edits) next = applyEdit(next, field, value)
-        return copy(parsed = next)
+        val corrected = edits.entries.fold(parsed) { fields, (field, value) -> applyEdit(fields, field, value) }
+        val from = PlaceDirectory.airports.resolve(corrected.fromName)
+        val to = PlaceDirectory.airports.resolve(corrected.toName)
+        // A zone belongs to a place, so correcting the place drops the zone its old name gave.
+        val startsAt = if (corrected.fromName.isNullOrBlank()) EditableField.TO else EditableField.FROM
+        val endsAt = if (corrected.toName.isNullOrBlank()) EditableField.FROM else EditableField.TO
+        val unzoned = corrected.copy(
+            start = corrected.start?.let { if (startsAt in edits) it.copy(timezone = null) else it },
+            end = corrected.end?.let { if (endsAt in edits) it.copy(timezone = null) else it },
+        )
+        return copy(
+            parsed = placed(unzoned, from, to),
+            fromPlaceId = if (EditableField.FROM in edits) from?.placeId else fromPlaceId,
+            toPlaceId = if (EditableField.TO in edits) to?.placeId else toPlaceId,
+        )
     }
 
     companion object {
@@ -170,11 +185,11 @@ data class Reservation(
          * zone. The place it happens at can, so the directory fills it.
          *
          * A flight's two ends are in different zones, so each end takes its own place and falls
-         * back to the other only when there is one place in play, which is what lodging has.
+         * back to the other only when it names none, which is how lodging is parsed.
          */
         private fun placed(parsed: ParsedReservation, from: Place?, to: Place?): ParsedReservation {
-            val startZone = from?.timezone ?: to?.timezone
-            val endZone = to?.timezone ?: from?.timezone
+            val startZone = (if (parsed.fromName.isNullOrBlank()) to else from)?.timezone
+            val endZone = (if (parsed.toName.isNullOrBlank()) from else to)?.timezone
             return parsed.copy(
                 start = parsed.start?.let { it.copy(timezone = it.timezone ?: startZone) },
                 end = parsed.end?.let { it.copy(timezone = it.timezone ?: endZone) },
