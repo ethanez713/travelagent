@@ -15,6 +15,7 @@ import ledger.MailSource
 import ledger.MessageOrigin
 import ledger.PlaceDirectory
 import ledger.ProviderDirectory
+import ledger.ReAuthRequired
 import ledger.Region
 import ledger.Reservation
 import ledger.UnreadMail
@@ -53,12 +54,6 @@ Options for scan
   --today YYYY-MM-DD            The day absorb treats as today (default: today). dashboard too.
   --home CODE,…                 Home places, comma-separated. Sets settings.homePlaces.
   --regions "Name=A,B;…"        Places you move between without booking. Sets settings.regions.
-  --label                       Read the TripLedger/inbox label instead of the structural query.
-                                Labelling a message is an instruction, so every message it
-                                returns becomes a row whatever the scorer makes of it, and
-                                having been scanned before does not skip it.
-  --attachments                 Also fetch every message carrying a file. Costs 20 quota units
-                                each and nothing before L3 can read them.
   --rescan                      Re-fetch every message the query matches, ingested or not.
                                 To re-read only unread travel mail, use the `rescan` command.
   --from-corpus [<dir>]         Replay mail saved by --dump instead of querying Gmail.
@@ -66,15 +61,18 @@ Options for scan
   --dump [<dir>]                Also write every message fetched, as raw MIME, to <dir>
                                 (default corpus/). One scan then serves every later test
                                 offline. Whole emails: 0600, gitignored, never reported.
-  --dry-run                     Parse and report, but write nothing to the ledger
+  --dry-run                     Parse and report, but write nothing to the ledger and leave
+                                every message to be read by the next scan
+
+Mail you labelled "Trip Ledger" in Gmail is always read, whatever the scorer makes of it.
 
 Credentials live in .secrets/client_secret.json — a Desktop OAuth client downloaded
 from your Google Cloud project, with the client published In production.
 """
 
 fun main(argv: Array<String>) {
-    val args = Args(argv.toList())
     try {
+        val args = Args(argv.toList())
         if (args.command in setOf("help", "--help", "-h") || args.flag("help")) {
             println(USAGE.trim())
             return
@@ -87,15 +85,16 @@ fun main(argv: Array<String>) {
             "dashboard" -> dashboard(args)
             "parse" -> parse(args)
             "classify" -> Classify.run(
-                File(args.positional.firstOrNull() ?: error("usage: classify <records.jsonl>")),
+                File(args.positional.firstOrNull() ?: throw UsageError("usage: classify <records.jsonl>")),
                 showTop = args.int("top", 15),
             )
             else -> {
-                System.err.println("unknown command '${args.command}'")
-                println(USAGE.trim())
-                exitProcess(2)
+                throw UsageError("unknown command '${args.command}'")
             }
         }
+    } catch (failure: UsageError) {
+        System.err.println("${failure.message}. Run `help` for the options.")
+        exitProcess(2)
     } catch (failure: ReAuthRequired) {
         System.err.println("Re-consent needed: ${failure.message}")
         System.err.println("Run `auth` again. Google revokes a refresh token after six months of")
@@ -118,14 +117,18 @@ private fun requireClient() = secrets.clientOrNull()
 
 private class Session(val email: String, val apis: GoogleApis)
 
-private fun session(requestedAccount: String?): Session {
-    val client = requireClient()
+private fun accountNamedIn(args: Args): String {
     val stored = secrets.tokens()
-    val email = requestedAccount ?: stored.keys.singleOrNull() ?: error(
-        if (stored.isEmpty()) "no authorised accounts. Run `auth` first."
+    return args.option("account") ?: stored.keys.singleOrNull() ?: error(
+        if (stored.isEmpty()) "no authorised accounts. Run `auth` first, or pass --account <email> to a replay."
         else "several accounts are authorised; pass --account <email>"
     )
-    val token = stored[email] ?: error("$email is not authorised. Run `auth`.")
+}
+
+private fun session(args: Args): Session {
+    val client = requireClient()
+    val email = accountNamedIn(args)
+    val token = secrets.tokens()[email] ?: error("$email is not authorised. Run `auth`.")
     return Session(email, GoogleApis(RefreshingTokens(client, plainHttp, token.refreshToken)))
 }
 
@@ -166,27 +169,39 @@ private fun accounts() {
 }
 
 private fun scan(args: Args) = runBlocking {
-    val session = session(args.option("account"))
-    val query = if (args.flag("label")) CandidateQuery.forLabel()
-    else CandidateQuery.forWindow(args.int("months", 12), withAttachments = args.flag("attachments"))
-
+    val months = args.int("months", 12)
+    val maxMessages = args.int("max-messages", 200)
     val file = LedgerFile()
     val ledger = withHome(file.load(), args)
+    val corpus = corpus(args)
+    val replay = replay(args)
+    val account: String
+    val scanner: Scanner
+    if (replay != null) {
+        account = accountNamedIn(args)
+        scanner = scanner(CorpusMail(replay, account), corpus = corpus)
+    } else {
+        val session = session(args)
+        account = session.email
+        scanner = scanner(
+            GmailApiSource(session.apis.gmail),
+            corpus = corpus,
+            processed = ProcessedMessages(ProcessedMessages.DEFAULT_PATH).takeUnless { args.flag("rescan") },
+            sync = SyncState(SyncState.DEFAULT_PATH),
+        )
+    }
 
+    val query = CandidateQuery.forWindow(months)
     println("Query  $query")
     announce()
-    val corpus = corpus(args)
-    val replay = replay(args, session.email)
-    val incremental = !args.flag("rescan") && replay == null && !args.flag("label")
-    val summary = scanner(session, !args.flag("rescan") && replay == null, corpus, replay).scan(
-        account = session.email,
+    val summary = scanner.scan(
+        account = account,
         query = query,
-        maxMessages = args.int("max-messages", 200),
-        manualQueue = args.flag("label"),
-        incremental = incremental,
+        maxMessages = if (replay != null) Int.MAX_VALUE else maxMessages,
+        incremental = !args.flag("rescan") && replay == null,
         onProgress = ::progress,
     )
-    finish(summary, file, ledger, args)
+    finish(scanner, summary, file, ledger, args)
 }
 
 /**
@@ -195,7 +210,7 @@ private fun scan(args: Args) = runBlocking {
  * without also re-fetching every message that already parsed.
  */
 private fun rescan(args: Args) = runBlocking {
-    val session = session(args.option("account"))
+    val session = session(args)
     val file = LedgerFile()
     val ledger = withHome(file.load(), args)
     val pending = newUnreadIds(ledger, session.email)
@@ -206,14 +221,14 @@ private fun rescan(args: Args) = runBlocking {
 
     println("Rescan ${pending.size} message(s) of unread travel mail")
     announce()
-    val corpus = corpus(args)
-    val summary = scanner(session, skipProcessed = false, corpus = corpus).rescan(
+    val scanner = scanner(GmailApiSource(session.apis.gmail), corpus = corpus(args))
+    val summary = scanner.rescan(
         account = session.email,
         messageIds = pending,
         maxMessages = args.int("max-messages", 200),
         onProgress = ::progress,
     )
-    finish(summary, file, ledger, args)
+    finish(scanner, summary, file, ledger, args)
 }
 
 private fun dashboard(args: Args) {
@@ -223,37 +238,34 @@ private fun dashboard(args: Args) {
 }
 
 private fun scanner(
-    session: Session,
-    skipProcessed: Boolean,
-    corpus: RawCorpus? = null,
-    mail: MailSource? = null,
+    mail: MailSource,
+    corpus: RawCorpus?,
+    processed: ProcessedMessages? = null,
+    sync: SyncState? = null,
 ) = Scanner(
-    mail ?: GmailApiSource(session.apis.gmail),
-    ExtractorChain.standard(),
-    ProviderDirectory.builtIn,
-    PlaceDirectory.airports,
-    ScanLog(ScanLog.DEFAULT_PATH),
-    if (skipProcessed) ProcessedMessages(ProcessedMessages.DEFAULT_PATH) else null,
-    ParseQueue(ParseQueue.DEFAULT_PATH),
-    corpus,
-    SyncState(SyncState.DEFAULT_PATH),
+    mail = mail,
+    log = ScanLog(ScanLog.DEFAULT_PATH),
+    processed = processed,
+    queue = ParseQueue(ParseQueue.DEFAULT_PATH),
+    corpus = corpus,
+    sync = sync,
 )
 
 /**
  * `--from-corpus` replays saved mail instead of querying Gmail. Nothing is skipped as already
  * seen: a replay exists to re-derive the ledger from the same messages, which is the one case
- * where having ingested them before is not a reason to stop.
+ * where having read them before is not a reason to stop.
  */
-private fun replay(args: Args, account: String): CorpusMail? {
-    if (!args.flag("from-corpus") && args.option("from-corpus") == null) return null
+private fun replay(args: Args): Path? {
+    if (!args.flag("from-corpus")) return null
     val path = args.option("from-corpus")?.let { Path.of(it) } ?: RawCorpus.DEFAULT_PATH
     println("Replay $path  (saved mail; the candidate query is not re-applied)")
-    return CorpusMail(path, account)
+    return path
 }
 
 /** `--dump` with no value writes to the default directory; `--dump <dir>` names another. */
 private fun corpus(args: Args): RawCorpus? {
-    if (!args.flag("dump") && args.option("dump") == null) return null
+    if (!args.flag("dump")) return null
     val path = args.option("dump")?.let { Path.of(it) } ?: RawCorpus.DEFAULT_PATH
     println("Corpus $path  (whole messages, 0600 — gitignored)")
     return RawCorpus(path)
@@ -265,11 +277,11 @@ private fun announce() {
         "${PlaceDirectory.airports.places.size} place(s), built-in")
 }
 
-private fun progress(fetched: Int, total: Int) {
+private fun progress(fetched: Int, total: Int, @Suppress("UNUSED_PARAMETER") remaining: Int) {
     if (fetched % 25 == 0 || fetched == total) print("\r  fetched $fetched/$total")
 }
 
-private fun finish(summary: ScanSummary, file: LedgerFile, ledger: Ledger, args: Args) {
+private fun finish(scanner: Scanner, summary: ScanSummary, file: LedgerFile, ledger: Ledger, args: Args) {
     println()
     println()
     print(Report.scan(summary))
@@ -282,6 +294,7 @@ private fun finish(summary: ScanSummary, file: LedgerFile, ledger: Ledger, args:
 
     val absorbed = Absorb.absorb(ledger, summary.reservations, summary.stubs, today(args), summary.flagged)
     file.save(absorbed)
+    scanner.commit(summary)
     val unread = absorbed.unread.count { it.state == UnreadMail.State.NEW }
     println("Ledger  ${file.path}")
     println("  ${absorbed.reservations.size} reservation(s), ${absorbed.trips.size} trip(s), $unread unread")
@@ -300,7 +313,9 @@ private fun withHome(ledger: Ledger, args: Args): Ledger {
 private fun list(csv: String) = csv.split(',').map { it.trim() }.filter { it.isNotEmpty() }
 
 private fun today(args: Args): LocalDate =
-    args.option("today")?.let(LocalDate::parse) ?: LocalDate.now()
+    args.option("today")?.let { day ->
+        runCatching { LocalDate.parse(day) }.getOrElse { throw UsageError("--today needs YYYY-MM-DD, not '$day'") }
+    } ?: LocalDate.now()
 
 /** `account|messageId`, the key [Absorb] stores for a stub. Other accounts are not this mailbox. */
 private fun newUnreadIds(ledger: Ledger, account: String): List<String> =
@@ -314,7 +329,7 @@ private fun newUnreadIds(ledger: Ledger, account: String): List<String> =
 
 /** Offline: the whole extractor exercised against saved mail, with no credentials in play. */
 private fun parse(args: Args) {
-    if (args.positional.isEmpty()) error("usage: parse <file.eml>...")
+    if (args.positional.isEmpty()) throw UsageError("usage: parse <file.eml>...")
     val chain = ExtractorChain.standard()
 
     args.positional.forEach { path ->

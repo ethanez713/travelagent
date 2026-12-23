@@ -59,6 +59,36 @@ class AbsorbTest {
     }
 
     @Test
+    fun `a scan arriving in passes reports all its news and files the past once, at the end`() {
+        val today = LocalDate.parse("2027-06-01")
+        val at = Instant.parse("2027-06-01T06:00:00Z")
+        val first = reservation(flight(), "m1", "2026-10-01T00:00:00Z")
+        val second = reservation(flight().copy(serviceNumber = "2", confirmation = "OTHER1"), "m2", "2026-10-01T00:00:00Z")
+
+        val partial = Absorb.absorb(Ledger(), listOf(first), emptyList(), today, at = at, isLast = false)
+        assertEquals(Filing.INBOX, partial.reservations.single().filing)
+
+        val whole = Absorb.absorb(partial, listOf(second), emptyList(), today, at = at, isFirst = false)
+        assertEquals(whole.reservations.map { it.reservationId }.toSet(), whole.lastScan!!.reservationIds.toSet())
+        assertEquals(2, whole.reservations.size)
+        assertTrue(whole.reservations.all { it.filing == Filing.FILED })
+    }
+
+    @Test
+    fun `mail a new rule can read stops being unread, and mail you dealt with is left alone`() {
+        fun unread(id: String, state: UnreadMail.State) = UnreadMail(
+            "someone@example.com|$id", "Trip", "hotel.example", Instant.parse("2026-10-03T00:00:00Z"), "https://example.com", state,
+        )
+        val ledger = Ledger(unread = listOf(unread("m1", UnreadMail.State.NEW), unread("m2", UnreadMail.State.DISMISSED)))
+        val parsed = listOf(
+            reservation(flight(), "m1", "2026-10-01T00:00:00Z"),
+            reservation(flight().copy(serviceNumber = "2"), "m2", "2026-10-01T00:00:00Z"),
+        )
+        val result = Absorb.absorb(ledger, parsed, emptyList(), LocalDate.parse("2026-10-10"))
+        assertEquals(listOf("someone@example.com|m2"), result.unread.map { it.messageKey })
+    }
+
+    @Test
     fun `a reparse of a filed reservation keeps its trip id filing and edits`() {
         val original = reservation(flight(), "m1", "2026-09-01T00:00:00Z")
         val planned = trip(name = "Tokyo", start = "2026-11-03", end = "2026-11-14")

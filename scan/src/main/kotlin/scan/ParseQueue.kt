@@ -2,7 +2,6 @@ package scan
 
 import java.nio.file.Files
 import java.nio.file.Path
-import java.nio.file.StandardOpenOption
 
 /**
  * Messages a detector recognised and then could not read.
@@ -18,18 +17,11 @@ import java.nio.file.StandardOpenOption
 class ParseQueue(private val directory: Path) {
 
     fun save(detector: String, messageId: String, raw: ByteArray): Path {
-        val folder = directory.resolve(slug(detector))
-        Files.createDirectories(folder)
-        val path = folder.resolve("$messageId.eml")
-        if (!Files.exists(path)) Files.write(path, raw, StandardOpenOption.CREATE_NEW)
+        PrivateFiles.directory(directory)
+        val path = directory.resolve(slug(detector)).resolve("$messageId.eml")
+        if (!Files.exists(path)) PrivateFiles.write(path, raw)
         return path
     }
-
-    fun count(): Int =
-        if (!Files.exists(directory)) 0
-        else Files.walk(directory).use { paths ->
-            paths.filter { it.toString().endsWith(".eml") }.count().toInt()
-        }
 
     private fun slug(detector: String) = detector.lowercase()
         .map { if (it.isLetterOrDigit()) it else '-' }.joinToString("")

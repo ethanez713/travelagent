@@ -70,20 +70,10 @@ object CandidateQuery {
     private val SENDERS: String get() = "from:(${vendorDomains.joinToString(" OR ")})"
 
     /**
-     * [withAttachments] admits every message carrying a file, which is what L3 — barcodes, PDFs
-     * and passes — needs and what nothing before L3 can read. Measured over one twelve-month
-     * mailbox it admitted 375 further messages and 7,500 quota units of `messages.get`, and cost
-     * one reservation to leave out. It goes back on with the layer that can use it.
+     * `has:attachment` is left out: over one twelve-month mailbox it admitted 375 further
+     * messages, and one reservation, from files no layer reads.
      */
-    fun forWindow(months: Int, withAttachments: Boolean = false): String {
-        val shape = listOfNotNull(
-            STRUCTURAL,
-            SENDERS,
-            FLAGGED_LABEL_QUERY,
-            "has:attachment".takeIf { withAttachments },
-        ).joinToString(" OR ")
-        return "newer_than:${months}m AND ($shape)"
-    }
+    fun forWindow(months: Int): String = "newer_than:${months}m AND ($STRUCTURAL OR $SENDERS)"
 
     /**
      * The label you apply in Gmail to a message the scan missed. The app reads it and never
@@ -94,9 +84,4 @@ object CandidateQuery {
      */
     const val FLAGGED_LABEL_NAME = "Trip Ledger"
     const val FLAGGED_LABEL_QUERY = "label:trip-ledger"
-
-    /** The manual queue: a label you apply in Gmail, read but never written. */
-    const val MANUAL_LABEL = "TripLedger/inbox"
-
-    fun forLabel(label: String = MANUAL_LABEL) = "label:$label"
 }

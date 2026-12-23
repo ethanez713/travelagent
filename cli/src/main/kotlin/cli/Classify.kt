@@ -33,11 +33,9 @@ object Classify {
         println("  (body signals are absent here, so every score is a floor)\n")
         println("  score  messages  cumulative at or above")
         var atOrAbove = records.size
-        var seen = 0
         histogram.forEach { (score, count) ->
-            atOrAbove = records.size - seen
             println("  ${score.toString().padStart(5)}  ${count.toString().padStart(8)}  ${atOrAbove.toString().padStart(10)}")
-            seen += count
+            atOrAbove -= count
         }
         val candidates = scored.filter { it.third.isCandidate }
         println("\n  threshold ${CandidateScorer.THRESHOLD}: ${candidates.size} candidates" +

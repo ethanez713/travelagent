@@ -1,10 +1,13 @@
 package google
 
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.Json
+import ledger.ReAuthRequired
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
+import okhttp3.Response
 import retrofit2.Retrofit
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
 import java.io.IOException
@@ -15,8 +18,12 @@ fun interface AccessTokens {
     suspend fun accessToken(): String
 }
 
-class GoogleApiException(val status: Int, val url: String, val detail: String) :
-    IOException("HTTP $status from $url: ${summarise(detail)}") {
+class GoogleApiException(
+    val status: Int,
+    val url: String,
+    val detail: String,
+    val retryAfterSeconds: Long? = null,
+) : IOException("HTTP $status from $url: ${summarise(detail)}") {
 
     /**
      * A quota 403 and a permission 403 are the same status and nothing but the body separates
@@ -75,17 +82,30 @@ object GoogleHttp {
      */
     private fun retryOnTransientFailure(maxAttempts: Int, sleep: (Long) -> Unit) = Interceptor { chain ->
         var attempt = 1
-        while (true) {
+        var response: Response? = null
+        while (response == null) {
             try {
-                return@Interceptor chain.proceed(chain.request())
-            } catch (failure: GoogleApiException) {
-                if (!failure.isRetryable || attempt >= maxAttempts) throw failure
-                sleep(backoffMillis(attempt))
+                response = chain.proceed(chain.request())
+            } catch (failure: IOException) {
+                val refusal = failure as? GoogleApiException
+                val isWorthRepeating = when {
+                    chain.call().isCanceled() || failure is ReAuthRequired -> false
+                    refusal != null -> refusal.isRetryable && attempt < maxAttempts
+                    // A dropped connection may have dropped only the answer, so nothing that
+                    // creates is sent twice. Waiting out a minute would not bring a network back.
+                    else -> chain.request().method == "GET" && attempt < CONNECTION_ATTEMPTS
+                }
+                if (!isWorthRepeating) throw failure
+                val asked = (refusal?.retryAfterSeconds ?: 0).coerceAtMost(LONGEST_WAIT_SECONDS) * 1_000
+                sleep(maxOf(backoffMillis(attempt), asked))
                 attempt++
             }
         }
-        @Suppress("UNREACHABLE_CODE") error("unreachable")
+        response
     }
+
+    private const val CONNECTION_ATTEMPTS = 3
+    private const val LONGEST_WAIT_SECONDS = 120L
 
     /**
      * A quota window is a minute wide, so the waiting has to add up to a minute before giving
@@ -95,7 +115,14 @@ object GoogleHttp {
     internal fun backoffMillis(attempt: Int): Long = (1_000L shl (attempt - 1)).coerceAtMost(30_000L)
 
     private fun bearerToken(tokens: AccessTokens) = Interceptor { chain ->
-        val token = kotlinx.coroutines.runBlocking { tokens.accessToken() }
+        // OkHttp reports only an IOException to its caller; anything else takes the process down.
+        val token = try {
+            runBlocking { tokens.accessToken() }
+        } catch (failure: IOException) {
+            throw failure
+        } catch (failure: Exception) {
+            throw IOException("could not obtain an access token: ${failure.message}", failure)
+        }
         chain.proceed(chain.request().newBuilder().header("Authorization", "Bearer $token").build())
     }
 
@@ -107,8 +134,11 @@ object GoogleHttp {
     private fun reportErrorBodies() = Interceptor { chain ->
         val response = chain.proceed(chain.request())
         if (!response.isSuccessful) {
-            val detail = response.peekBody(8 * 1024).string().ifBlank { response.message }
-            throw GoogleApiException(response.code, chain.request().url.encodedPath, detail)
+            response.use {
+                val detail = it.peekBody(8 * 1024).string().ifBlank { it.message }
+                val retryAfter = it.header("Retry-After")?.toLongOrNull()
+                throw GoogleApiException(it.code, chain.request().url.encodedPath, detail, retryAfter)
+            }
         }
         response
     }

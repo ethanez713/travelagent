@@ -2,6 +2,7 @@ package cli
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -24,34 +25,36 @@ class ArgsTest {
 
     @Test
     fun `a declared flag does not swallow the positional after it`() {
-        val args = Args(listOf("parse", "a.eml", "--dry-run", "b.eml"))
+        val args = Args(listOf("parse", "a.eml", "--shape", "b.eml"))
         assertEquals(listOf("a.eml", "b.eml"), args.positional)
-        assertTrue(args.flag("dry-run"))
+        assertTrue(args.flag("shape"))
     }
 
     @Test
-    fun `every flag the commands accept is declared, or it eats an argument`() {
-        assertEquals(
-            setOf("dry-run", "label", "help", "attachments", "rescan", "shape"),
-            Args.FLAGS,
-        )
-    }
-
-    @Test
-    fun `dump and from-corpus take an optional value, so they are options and not flags`() {
-        // Declaring them as flags would make `--dump corpus` lose the directory; leaving them
-        // undeclared is what lets the value be omitted. `scan` takes no positionals, so there
-        // is nothing after them for the value form to swallow.
-        assertTrue("dump" !in Args.FLAGS && "from-corpus" !in Args.FLAGS)
-
-        val named = Args(listOf("scan", "--dump", "corpus", "--from-corpus", "saved"))
+    fun `dump and from-corpus take a directory or nothing`() {
+        val named = Args(listOf("scan", "--dump", "corpus", "--from-corpus=saved"))
         assertEquals("corpus", named.option("dump"))
         assertEquals("saved", named.option("from-corpus"))
 
-        val bare = Args(listOf("scan", "--dump", "--label"))
+        val bare = Args(listOf("scan", "--dump", "--dry-run"))
         assertTrue(bare.flag("dump"))
         assertEquals(null, bare.option("dump"))
-        assertTrue(bare.flag("label"))
+        assertTrue(bare.flag("dry-run"))
+    }
+
+    @Test
+    fun `a value can be joined to its option`() {
+        assertEquals(6, Args(listOf("scan", "--months=6")).int("months", 12))
+    }
+
+    @Test
+    fun `a command line that cannot be meant is refused, not guessed at`() {
+        fun refused(vararg argv: String) = assertFailsWith<UsageError> { Args(argv.toList()).int("months", 12) }
+        refused("scan", "--dryrun")
+        refused("scan", "--months")
+        refused("scan", "--months", "six")
+        refused("scan", "--months", "0")
+        refused("scan", "--dry-run=no")
     }
 
     @Test

@@ -1,8 +1,6 @@
 package scan
 
-import java.nio.file.Files
 import java.nio.file.Path
-import java.nio.file.attribute.PosixFilePermissions
 
 /**
  * Raw MIME as fetched, one file per message, so an extraction change can be measured without
@@ -14,28 +12,22 @@ import java.nio.file.attribute.PosixFilePermissions
  */
 class RawCorpus(private val directory: Path) {
 
-    private val directoryPermissions = PosixFilePermissions.fromString("rwx------")
-    private val filePermissions = PosixFilePermissions.fromString("rw-------")
-
     var written: Int = 0
         private set
 
     fun save(account: String, messageId: String, raw: ByteArray) {
-        val folder = directory.resolve(slug(account))
-        Files.createDirectories(folder)
-        runCatching { Files.setPosixFilePermissions(folder, directoryPermissions) }
-
-        val file = folder.resolve("$messageId.eml")
-        Files.write(file, raw)
-        runCatching { Files.setPosixFilePermissions(file, filePermissions) }
+        val folder = folderFor(directory, account)
+        PrivateFiles.directory(folder)
+        PrivateFiles.write(folder.resolve("$messageId.eml"), raw)
         written++
     }
 
-    /** An address is a filename here, so it loses everything a filename cannot carry. */
-    private fun slug(account: String) = account.map { if (it.isLetterOrDigit()) it else '_' }
-        .joinToString("").trim('_')
-
     companion object {
+        /** An address is a filename here, so it loses everything a filename cannot carry. */
+        internal fun folderFor(directory: Path, account: String): Path = directory.resolve(
+            account.map { if (it.isLetterOrDigit()) it else '_' }.joinToString("").trim('_')
+        )
+
         val DEFAULT_PATH: Path = Path.of("corpus")
     }
 }

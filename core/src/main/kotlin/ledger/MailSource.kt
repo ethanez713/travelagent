@@ -1,12 +1,14 @@
 package ledger
 
+import java.io.IOException
 import java.time.Instant
 
 data class MailQuery(
     val accountId: String,
     /** Gmail search syntax; the same string works against IMAP's `X-GM-RAW`. */
     val query: String,
-    val maxResults: Int = 500,
+    /** Ids are cheap to list, so the default is beyond any year of travel mail. */
+    val maxResults: Int = 10_000,
 )
 
 data class MessageRef(
@@ -25,6 +27,8 @@ data class MessageRef(
 class RawMail(
     val bytes: ByteArray,
     val labelIds: Set<String> = emptySet(),
+    /** Spam, trash or an unsent draft. */
+    val isSetAside: Boolean = false,
 )
 
 /** Messages added since a stored cursor, and the cursor to store if this page is ingested. */
@@ -37,10 +41,16 @@ data class MailChanges(
 class CursorExpired(val accountId: String, val cursor: String) :
     IllegalStateException("history cursor expired for $accountId")
 
+/** The message was deleted after it was listed. */
+class MessageGone(messageId: String) : IOException("message $messageId no longer exists")
+
 /**
- * The seam that makes assumption A1 a configuration detail rather than a rewrite:
- * if a refresh token turns out to expire at day seven, an IMAP implementation drops in here.
+ * Consent has to be given again. Google revokes a refresh token after six months unused and on
+ * a password change, so this is a routine path and never a reason to retry.
  */
+class ReAuthRequired(message: String) : IOException(message)
+
+/** Where messages come from: Gmail, or a saved corpus standing in for it. */
 interface MailSource {
     suspend fun search(query: MailQuery): List<MessageRef>
     suspend fun fetchRaw(ref: MessageRef): ByteArray

@@ -18,9 +18,7 @@ import kotlin.io.path.nameWithoutExtension
  */
 class CorpusMail(directory: Path, account: String) : MailSource {
 
-    private val folder: Path = directory.resolve(
-        account.map { if (it.isLetterOrDigit()) it else '_' }.joinToString("").trim('_')
-    )
+    private val folder: Path = RawCorpus.folderFor(directory, account)
 
     override suspend fun search(query: MailQuery): List<MessageRef> {
         if (!Files.isDirectory(folder)) error("no corpus at $folder. Run `scan --dump` first.")

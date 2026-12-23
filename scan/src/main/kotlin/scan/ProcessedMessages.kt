@@ -2,17 +2,10 @@ package scan
 
 import java.nio.file.Files
 import java.nio.file.Path
-import java.nio.file.StandardOpenOption
 
 /**
- * Message ids already ingested, so a catch-up sweep is "reconciled against
- * `processed_messages` so nothing is re-ingested".
- *
- * Appended as each message lands rather than at the end, because the whole value is that an
- * interrupted scan resumes instead of starting over — and a scan long enough to be worth
- * resuming is exactly the one that gets interrupted.
- *
- * A flat file is proportionate: it is local-only and holds one id per line.
+ * Message ids already read, so a sweep fetches only what is new and an interrupted scan resumes
+ * instead of starting over. One id per line.
  */
 class ProcessedMessages(private val path: Path) {
 
@@ -28,11 +21,9 @@ class ProcessedMessages(private val path: Path) {
 
     operator fun contains(key: String) = key in seen
 
-    fun record(key: String) {
-        if (!seen.add(key)) return
-        Files.createDirectories(path.parent)
-        // Not Files.writeString: Android below 15 does not have it, and the scan dies there.
-        Files.write(path, "$key\n".toByteArray(), StandardOpenOption.CREATE, StandardOpenOption.APPEND)
+    fun record(keys: Collection<String>) {
+        val fresh = keys.filter(seen::add)
+        if (fresh.isNotEmpty()) PrivateFiles.append(path, fresh.joinToString("") { "$it\n" })
     }
 
     companion object {

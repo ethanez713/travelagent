@@ -52,7 +52,7 @@ class ScanTest {
         mail.labelAdded["old-note"] = setOf("Label_9")
         mail.changes = MailChanges(emptyList(), newCursor = "history-2")
         val processed = ProcessedMessages(dir.resolve("processed.txt"))
-        processed.record(ProcessedMessages.key("me@example.com", "old-note"))
+        processed.record(listOf(ProcessedMessages.key("me@example.com", "old-note")))
         val sync = SyncState(dir.resolve("sync.json"))
         sync.record("me@example.com", "history-1")
 
@@ -63,7 +63,7 @@ class ScanTest {
 
         assertEquals(0, mail.searchCount)
         assertEquals("Label_9", mail.lastLabelId)
-        assertTrue(summary.incremental)
+        assertEquals(ScanSummary.Source.HISTORY, summary.source)
         assertEquals(1, summary.fetched)
         val stub = summary.stubs.single()
         assertEquals("old-note", stub.origin?.messageId)
@@ -92,7 +92,8 @@ class ScanTest {
                 .scan("me@example.com", CandidateQuery.forWindow(12), maxMessages = 1)
         }
 
-        assertEquals(setOf("old-note"), summary.examined)
+        assertEquals(listOf("old-note"), mail.fetched)
+        assertEquals(1, summary.remaining)
         assertEquals(setOf("me@example.com|old-note"), summary.flagged)
     }
 
@@ -166,4 +167,30 @@ class ScanTest {
 
         Nothing to extract.
         """.trimIndent().replace("\n", "\r\n").toByteArray()
+
+    @Test
+    fun `a sweep reads mail you labelled, even mail an earlier scan passed over`(@TempDir dir: Path) {
+        val mail = FakeMail(mapOf("old-note" to note("Hello there")))
+        mail.tripLedgerLabelId = "Label_9"
+        mail.messageLabels["old-note"] = setOf("Label_9")
+        val processed = ProcessedMessages(dir.resolve("processed.txt"))
+        processed.record(listOf(ProcessedMessages.key("me@example.com", "old-note")))
+
+        val summary = scan(Scanner(mail, processed = processed))
+
+        assertEquals(setOf("me@example.com|old-note"), summary.flagged)
+    }
+
+    @Test
+    fun `spam and drafts are passed over unless you labelled them, and stay unread`() {
+        val mail = FakeMail(mapOf("spam" to FakeMail.fixture("united-flight-jsonld.eml")))
+        mail.setAside += "spam"
+        val passed = scan(mail)
+        assertTrue(passed.reservations.isEmpty())
+        assertTrue(passed.commit.processed.isEmpty(), "mail rescued from spam is read later")
+
+        mail.tripLedgerLabelId = "Label_9"
+        mail.messageLabels["spam"] = setOf("Label_9")
+        assertEquals(2, scan(mail).reservations.size)
+    }
 }

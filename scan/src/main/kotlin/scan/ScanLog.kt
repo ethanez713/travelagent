@@ -5,7 +5,6 @@ import kotlinx.serialization.json.Json
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
-import java.nio.file.StandardOpenOption
 import java.time.Instant
 
 /**
@@ -33,8 +32,7 @@ data class ScanEvent(
     val htmlParts: Int = 0,
     val attachments: Int = 0,
     /**
-     * Attachment media types decide whether an unparsed message is rescuable and by which
-     * layer: a boarding pass or `.pkpass` is L3, a bare PDF receipt is usually not travel at
+     * A boarding pass is travel no layer reads; a bare PDF receipt is usually not travel at
      * all and is evidence the candidate query is too broad.
      */
     val attachmentTypes: List<String> = emptyList(),
@@ -61,34 +59,8 @@ class ScanLog(private val path: Path, private val maxBytes: Long = 5L * 1024 * 1
     private val json = Json { encodeDefaults = false; explicitNulls = false }
 
     fun record(event: ScanEvent) {
-        Files.createDirectories(path.parent)
         rotateIfLarge()
-        Files.writeString(
-            path,
-            json.encodeToString(ScanEvent.serializer(), event) + "\n",
-            StandardOpenOption.CREATE, StandardOpenOption.APPEND,
-        )
-    }
-
-    /**
-     * Message ids whose most recent outcome was that nothing could be read from them — what a
-     * newly written L5 rule has to be run against to be retroactive.
-     *
-     * The rotated file is read first so the current one's later outcomes win: a message read
-     * successfully after a rule landed must not come back on the next rescan.
-     */
-    fun unreadable(account: String): List<String> {
-        val outcomes = LinkedHashMap<String, String>()
-        listOf(path.resolveSibling(path.fileName.toString() + ".1"), path)
-            .filter(Files::exists)
-            .flatMap(Files::readAllLines)
-            .forEach { line ->
-                val event = runCatching { json.decodeFromString(ScanEvent.serializer(), line) }
-                    .getOrNull() ?: return@forEach
-                if (event.account != null && event.account != account) return@forEach
-                outcomes[event.messageId] = event.outcome
-            }
-        return outcomes.filterValues { it in RESCANNABLE }.keys.toList()
+        PrivateFiles.append(path, json.encodeToString(ScanEvent.serializer(), event) + "\n")
     }
 
     private fun rotateIfLarge() {
@@ -100,8 +72,5 @@ class ScanLog(private val path: Path, private val maxBytes: Long = 5L * 1024 * 1
 
     companion object {
         val DEFAULT_PATH: Path = Path.of("data", "scan-log.jsonl")
-
-        /** A fetch that failed is worth retrying too; a message that parsed is not. */
-        private val RESCANNABLE = setOf(ScanEvent.UNREADABLE, ScanEvent.FAILED)
     }
 }

@@ -5,6 +5,11 @@ import java.time.LocalDate
 import java.util.Locale
 
 object Absorb {
+    /**
+     * A long scan arrives in passes. [isFirst] starts the scan's news afresh, and [isLast] files
+     * past bookings, which waits for the whole scan because a trip clustered from half its
+     * bookings is the wrong trip.
+     */
     fun absorb(
         ledger: Ledger,
         parsed: List<Reservation>,
@@ -12,6 +17,8 @@ object Absorb {
         today: LocalDate,
         flagged: Set<String> = emptySet(),
         at: Instant = Instant.now(),
+        isFirst: Boolean = true,
+        isLast: Boolean = true,
     ): Ledger {
         val ingested = Ingest.run(ledger.reservations, parsed)
         val reservations = ingested.reservations.map { row ->
@@ -26,7 +33,8 @@ object Absorb {
                 else -> row
             }
         }
-        val unread = mergeUnread(ledger, stubs, flagged)
+        val unread = mergeUnread(withoutNowRead(ledger, parsed), stubs, flagged)
+        val news = ledger.lastScan.takeUnless { isFirst }
         val seen = ledger.unread.mapTo(HashSet()) { it.messageKey }
         val updated = ledger.copy(
             reservations = reservations,
@@ -34,10 +42,11 @@ object Absorb {
             keptApart = ledger.keptApart.mapNotNullTo(LinkedHashSet()) { repointed(it, ingested.foldedInto) },
             lastScan = ScanNews(
                 at = at,
-                reservationIds = ingested.createdIds.toList(),
-                unreadKeys = unread.map { it.messageKey }.filter { it !in seen },
+                reservationIds = news?.reservationIds.orEmpty() + ingested.createdIds,
+                unreadKeys = news?.unreadKeys.orEmpty() + unread.map { it.messageKey }.filter { it !in seen },
             ),
         )
+        if (!isLast) return updated
         val cities = Cities(
             PlaceDirectory.airports,
             ledger.settings.homePlaces,
@@ -85,6 +94,16 @@ object Absorb {
         return ledger.copy(trips = trips + created, reservations = reservations)
     }
 
+    /** A rule written since can read mail an earlier scan could not, and it is then a booking. */
+    private fun withoutNowRead(ledger: Ledger, parsed: List<Reservation>): Ledger {
+        val read = parsed.mapNotNullTo(HashSet()) { row -> row.origin?.let(::messageKey) }
+        return ledger.copy(
+            unread = ledger.unread.filterNot { it.state == UnreadMail.State.NEW && it.messageKey in read },
+        )
+    }
+
+    private fun messageKey(origin: MessageOrigin) = "${origin.accountEmail}|${origin.messageId}"
+
     private fun mergeUnread(ledger: Ledger, stubs: List<Reservation>, flagged: Set<String>): List<UnreadMail> {
         if (stubs.isEmpty()) return ledger.unread
         val ignored = ledger.ignoredSenders.map { it.lowercase(Locale.ROOT) }.toSet()
@@ -93,7 +112,7 @@ object Absorb {
         val upgrades = mutableSetOf<String>()
         for (stub in stubs) {
             val origin = stub.origin ?: continue
-            val key = "${origin.accountEmail}|${origin.messageId}"
+            val key = messageKey(origin)
             // You labelled it, so a sender you have ignored does not overrule you.
             val isFlagged = key in flagged
             if (!seen.add(key)) {

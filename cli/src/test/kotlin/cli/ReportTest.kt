@@ -14,7 +14,7 @@ class ReportTest {
             Scanner(FakeMail.ofFixtures("marketing-no-markup.eml")).scan("me@example.com", "q", 10)
         }
         val report = Report.scan(summary)
-        assertTrue(report.contains("L1 reads vendor markup only"), report)
+        assertTrue(report.contains("1 yielded nothing, 0 of them kept"), report)
     }
 
     @Test

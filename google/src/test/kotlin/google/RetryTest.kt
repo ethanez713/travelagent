@@ -2,7 +2,12 @@ package google
 
 import kotlinx.coroutines.runBlocking
 import ledger.MailQuery
+import ledger.MessageGone
 import ledger.MessageRef
+import ledger.ReAuthRequired
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.SocketPolicy
+import java.io.IOException
 import java.util.Base64
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -105,6 +110,67 @@ class RetryTest {
             repeat(3) { paced.fetchRaw(MessageRef("me", "m$it")) }
 
             assertEquals(listOf(333L, 333L), slept, "the first fetch waits for nothing")
+        }
+    }
+}
+
+class ConnectionTest {
+
+    private val ref = MessageRef("me", "m1")
+
+    private fun TestServer.drop() =
+        server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST))
+
+    @Test
+    fun `a dropped connection is tried again for a read`() = runBlocking {
+        TestServer().use { server ->
+            server.drop()
+            server.enqueue("""{"id":"m1","raw":"eA"}""")
+            assertEquals("x", String(GmailApiSource(server.api<GmailApi>(), 0).fetchRaw(ref)))
+        }
+    }
+
+    @Test
+    fun `nothing that creates is sent twice, because the first may have arrived`() = runBlocking {
+        TestServer().use { server ->
+            server.drop()
+            assertFailsWith<IOException> { server.api<DriveApi>().createFile(DriveFile(name = "Trip Ledger")) }
+            assertEquals(1, server.server.requestCount)
+        }
+    }
+
+    @Test
+    fun `the wait Google asks for is the wait it gets`() = runBlocking {
+        TestServer().use { server ->
+            server.server.enqueue(MockResponse().setResponseCode(429).setHeader("Retry-After", "45"))
+            server.enqueue("""{"id":"m1","raw":"eA"}""")
+            GmailApiSource(server.api<GmailApi>(), 0).fetchRaw(ref)
+            assertEquals(listOf(45_000L), server.sleeps)
+        }
+    }
+
+    @Test
+    fun `needing consent again is reported at once, and any other token failure as a failed call`() = runBlocking {
+        TestServer().use { server ->
+            suspend fun profileWith(tokens: AccessTokens) = GoogleHttp
+                .retrofit(server.server.url("/").toString(), GoogleHttp.client(tokens) { }).create(GmailApi::class.java)
+                .profile()
+            var asked = 0
+            assertFailsWith<ReAuthRequired> { profileWith { asked++; throw ReAuthRequired("revoked") } }
+            assertEquals(1, asked)
+            assertFailsWith<IOException> { profileWith { error("not JSON") } }
+            assertEquals(0, server.server.requestCount)
+        }
+    }
+
+    @Test
+    fun `a message deleted since it was listed is gone, and spam is marked as set aside`() = runBlocking {
+        TestServer().use { server ->
+            val source = GmailApiSource(server.api<GmailApi>(), 0)
+            server.enqueue("""{"error":{"code":404,"message":"Not found"}}""", 404)
+            assertFailsWith<MessageGone> { source.fetch(ref) }
+            server.enqueue("""{"id":"m1","raw":"eA","labelIds":["SPAM"]}""")
+            assertTrue(source.fetch(ref).isSetAside)
         }
     }
 }

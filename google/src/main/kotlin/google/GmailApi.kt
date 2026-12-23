@@ -6,6 +6,7 @@ import ledger.CursorExpired
 import ledger.MailChanges
 import ledger.MailQuery
 import ledger.MailSource
+import ledger.MessageGone
 import ledger.MessageRef
 import ledger.RawMail
 import retrofit2.http.GET
@@ -144,10 +145,18 @@ class GmailApiSource(
 
     override suspend fun fetch(ref: MessageRef): RawMail {
         pace()
-        val message = api.getMessage(ref.messageId, format = "raw")
+        val message = try {
+            api.getMessage(ref.messageId, format = "raw")
+        } catch (failure: GoogleApiException) {
+            if (failure.status == 404) throw MessageGone(ref.messageId)
+            throw failure
+        }
         val labels = message.labelIds.toSet()
-        val raw = message.raw ?: return RawMail(ByteArray(0), labels)
-        return RawMail(Base64.getUrlDecoder().decode(raw.filterNot(Char::isWhitespace)), labels)
+        return RawMail(
+            bytes = Base64.getUrlDecoder().decode(message.raw.orEmpty().filterNot(Char::isWhitespace)),
+            labelIds = labels,
+            isSetAside = labels.any { it in SET_ASIDE },
+        )
     }
 
     override suspend fun fetchRaw(ref: MessageRef): ByteArray = fetch(ref).bytes
@@ -195,6 +204,11 @@ class GmailApiSource(
 
     private fun pageSize(query: MailQuery, fetched: Int) =
         (query.maxResults - fetched).coerceIn(1, 500)
+
+    private companion object {
+        /** The candidate query leaves spam and trash out; history lists them like any other mail. */
+        val SET_ASIDE = setOf("SPAM", "TRASH", "DRAFT")
+    }
 
     private fun pace() {
         lastFetchAt?.let { last ->

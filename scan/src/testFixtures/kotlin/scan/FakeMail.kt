@@ -5,6 +5,7 @@ import ledger.CursorExpired
 import ledger.MailChanges
 import ledger.MailQuery
 import ledger.MailSource
+import ledger.MessageGone
 import ledger.MessageRef
 import ledger.RawMail
 
@@ -27,14 +28,32 @@ class FakeMail(private val messages: Map<String, ByteArray>) : MailSource {
     /** Message id to the label ids on its `labelsAdded` history record. */
     val labelAdded: MutableMap<String, Set<String>> = mutableMapOf()
 
+    /** Message ids Gmail lists and then answers 404 for. */
+    val deleted = mutableSetOf<String>()
+
+    /** Message ids sitting in spam, trash or drafts. */
+    val setAside = mutableSetOf<String>()
+
+    var fetchFailure: Exception = java.io.IOException("network went away")
+    val fetched = mutableListOf<String>()
+
     override suspend fun search(query: MailQuery): List<MessageRef> {
+        if (query.query == CandidateQuery.FLAGGED_LABEL_QUERY) {
+            return messageLabels.filterValues { tripLedgerLabelId in it }.keys.map { MessageRef(query.accountId, it) }
+        }
         searchCount++
         return messages.keys.take(query.maxResults).map { MessageRef(query.accountId, it) }
     }
 
     override suspend fun fetch(ref: MessageRef): RawMail {
-        if (ref.messageId in failing) throw java.io.IOException("network went away")
-        return RawMail(messages.getValue(ref.messageId), messageLabels[ref.messageId].orEmpty())
+        fetched += ref.messageId
+        if (ref.messageId in failing) throw fetchFailure
+        if (ref.messageId in deleted) throw MessageGone(ref.messageId)
+        return RawMail(
+            messages.getValue(ref.messageId),
+            messageLabels[ref.messageId].orEmpty(),
+            isSetAside = ref.messageId in setAside,
+        )
     }
 
     override suspend fun fetchRaw(ref: MessageRef): ByteArray = fetch(ref).bytes

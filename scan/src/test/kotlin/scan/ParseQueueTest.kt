@@ -20,8 +20,7 @@ class ParseQueueTest {
         val summary = scan(FakeMail.ofFixtures("rail-amtrak-format-changed.eml"), queue)
 
         assertEquals(listOf("Amtrak"), summary.brokenDetectors)
-        assertEquals(1, queue.count())
-        assertTrue(Files.walk(dir).use { paths -> paths.anyMatch { it.toString().endsWith(".eml") } })
+        assertEquals(1, saved(dir))
     }
 
     @Test
@@ -30,7 +29,7 @@ class ParseQueueTest {
         val summary = scan(FakeMail.ofFixtures("marketing-no-markup.eml"), queue)
 
         assertTrue(summary.brokenDetectors.isEmpty(), "no rule claimed it, so nothing is broken")
-        assertEquals(0, queue.count())
+        assertEquals(0, saved(dir))
     }
 
     @Test
@@ -39,7 +38,7 @@ class ParseQueueTest {
         val summary = scan(FakeMail.ofFixtures("rail-amtrak-receipt.eml"), queue)
 
         assertTrue(summary.brokenDetectors.isEmpty())
-        assertEquals(0, queue.count())
+        assertEquals(0, saved(dir))
         assertEquals(2, summary.reservations.size)
     }
 
@@ -47,6 +46,8 @@ class ParseQueueTest {
     fun `the same broken message is stored once, not once per scan`(@TempDir dir: Path) {
         val queue = ParseQueue(dir)
         repeat(3) { scan(FakeMail.ofFixtures("rail-amtrak-format-changed.eml"), queue) }
-        assertEquals(1, queue.count())
+        assertEquals(1, saved(dir))
     }
+
+    private fun saved(dir: Path) = Files.walk(dir).use { paths -> paths.filter { it.toString().endsWith(".eml") }.count().toInt() }
 }

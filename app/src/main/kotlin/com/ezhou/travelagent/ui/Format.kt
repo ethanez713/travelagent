@@ -82,16 +82,7 @@ fun scanStatus(scan: WorkInfo?, news: ScanNews? = null): String {
         else -> Unit
     }
     news?.let { return it.finishedLine() }
-    return when (scan?.state) {
-        null -> "Not scanned since the app was installed"
-        WorkInfo.State.SUCCEEDED -> when (val found = scan.outputData.getInt(ScanWorker.KEY_FOUND, 0)) {
-            0 -> "Last scan found nothing new"
-            1 -> "Last scan read 1 booking email"
-            else -> "Last scan read $found booking emails"
-        }
-        WorkInfo.State.BLOCKED, WorkInfo.State.CANCELLED -> "Scan stopped"
-        else -> "Not scanned since the app was installed"
-    }
+    return if (scan?.state == WorkInfo.State.CANCELLED) "Scan stopped" else "Not scanned since the app was installed"
 }
 
 private fun ScanNews.finishedLine(): String {

@@ -5,36 +5,32 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.nio.file.Files
 import java.nio.file.Path
-import java.time.Instant
 import kotlin.io.path.readText
-import kotlin.io.path.writeText
 
 /**
  * Per-account Gmail `historyId`, so the next scan reads only what arrived since the last one.
- * A missing file is a first sync, not an error.
+ * A missing file is a first sync, and so is one that cannot be read: the sweep that follows
+ * costs a few minutes, while failing would leave the phone unable to scan at all.
  */
 class SyncState(private val path: Path) {
 
     @Serializable
-    data class AccountState(
-        val historyId: String,
-        val lastSyncAt: String? = null,
-    )
+    private data class AccountState(val historyId: String)
 
     private val json = Json { ignoreUnknownKeys = true; prettyPrint = true }
     private val states: MutableMap<String, AccountState> = load()
 
     fun historyId(account: String): String? = states[account]?.historyId
 
-    fun record(account: String, historyId: String, at: Instant = Instant.now()) {
-        states[account] = AccountState(historyId, at.toString())
-        Files.createDirectories(path.parent)
-        path.writeText(json.encodeToString(states))
+    fun record(account: String, historyId: String) {
+        states[account] = AccountState(historyId)
+        PrivateFiles.write(path, json.encodeToString<Map<String, AccountState>>(states).toByteArray())
     }
 
     private fun load(): MutableMap<String, AccountState> {
         if (!Files.exists(path)) return mutableMapOf()
-        return json.decodeFromString<Map<String, AccountState>>(path.readText()).toMutableMap()
+        return runCatching { json.decodeFromString<Map<String, AccountState>>(path.readText()).toMutableMap() }
+            .getOrElse { mutableMapOf() }
     }
 
     companion object {

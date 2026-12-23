@@ -1,6 +1,5 @@
 package cli
 
-import ledger.CandidateQuery
 import ledger.label
 import ledger.Dashboard
 import ledger.InboxItem
@@ -23,22 +22,19 @@ object Report {
 
     fun scan(summary: ScanSummary): String = buildString {
         appendLine("Scan  ${summary.account}")
-        if (summary.manualQueue) {
-            appendLine("  ${summary.enumerated} message(s) carry ${CandidateQuery.MANUAL_LABEL}")
-            appendLine("  each becomes a row whatever the scorer makes of it — you labelled it")
-        } else if (summary.incremental) {
-            appendLine("  ${summary.enumerated} new message(s) since last sync")
-        } else {
-            appendLine("  ${summary.enumerated} message(s) matched the candidate query")
+        val what = when (summary.source) {
+            ScanSummary.Source.HISTORY -> "new message(s) since last sync"
+            ScanSummary.Source.CANDIDATE_QUERY -> "message(s) matched the candidate query or carry your label"
+            ScanSummary.Source.UNREAD_MAIL -> "message(s) of unread travel mail"
         }
+        appendLine("  ${summary.enumerated} $what")
         if (summary.alreadySeen > 0) {
             appendLine("  ${summary.alreadySeen} already ingested by an earlier scan, skipped")
         }
         appendLine("  ${summary.fetched} fetched")
         appendLine("  ${summary.productive} yielded a reservation")
         if (summary.unreadable > 0) {
-            appendLine("  ${summary.unreadable} matched but yielded nothing — L1 reads vendor markup only,")
-            appendLine("     and most hotel confirmations carry none")
+            appendLine("  ${summary.unreadable} yielded nothing, ${summary.stubs.size} of them kept as unread travel mail")
         }
         if (summary.brokenDetectors.isNotEmpty()) {
             val byDetector = summary.brokenDetectors.groupingBy { it }.eachCount()
@@ -55,6 +51,7 @@ object Report {
             summary.failures.take(5).forEach { appendLine("     ${it.lineSequence().first().take(551)}") }
             if (summary.failures.size > 5) appendLine("     … and ${summary.failures.size - 5} more")
         }
+        if (summary.remaining > 0) appendLine("  ${summary.remaining} left for the next run")
     }
 
     fun dashboard(ledger: Ledger, view: Dashboard): String = buildString {

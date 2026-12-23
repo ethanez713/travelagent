@@ -1,11 +1,14 @@
 package cli
 
+/** A command line this harness cannot act on. Guessing would scan with a setting nobody asked for. */
+class UsageError(message: String) : IllegalArgumentException(message)
+
 /**
- * `--name value` for options and `--name` for flags, which is the whole grammar this harness
- * needs. Flags are declared rather than inferred: without the declaration `parse a.eml --dry-run
- * b.eml` silently swallows `b.eml` as the flag's value.
+ * `--name value` or `--name=value` for options and `--name` for flags. Every name is declared:
+ * without that `parse a.eml --shape b.eml` swallows `b.eml` as the flag's value, and a mistyped
+ * `--dryrun` writes to the ledger.
  */
-class Args(argv: List<String>, flags: Set<String> = FLAGS) {
+class Args(argv: List<String>) {
 
     val command: String = argv.firstOrNull() ?: "help"
 
@@ -13,18 +16,21 @@ class Args(argv: List<String>, flags: Set<String> = FLAGS) {
     private val positionals = mutableListOf<String>()
 
     init {
-        val rest = argv.drop(1)
-        var index = 0
-        while (index < rest.size) {
-            val token = rest[index]
-            val name = token.removePrefix("--")
-            when {
-                !token.startsWith("--") -> { positionals += token; index++ }
-                name in flags -> { options[name] = null; index++ }
-                rest.getOrNull(index + 1)?.startsWith("--") == false -> {
-                    options[name] = rest[index + 1]; index += 2
-                }
-                else -> { options[name] = null; index++ }
+        val rest = ArrayDeque(argv.drop(1))
+        while (rest.isNotEmpty()) {
+            val token = rest.removeFirst()
+            if (!token.startsWith("--")) {
+                positionals += token
+                continue
+            }
+            val name = token.removePrefix("--").substringBefore('=')
+            val inline = token.substringAfter('=', "").takeIf { '=' in token }
+            fun next() = rest.firstOrNull()?.takeUnless { it.startsWith("--") }?.also { rest.removeFirst() }
+            options[name] = when (name) {
+                in FLAGS -> if (inline == null) null else throw UsageError("--$name takes no value")
+                in OPTIONAL_VALUE -> inline ?: next()
+                in OPTIONS -> inline ?: next() ?: throw UsageError("--$name needs a value")
+                else -> throw UsageError("unknown option --$name")
             }
         }
     }
@@ -33,9 +39,15 @@ class Args(argv: List<String>, flags: Set<String> = FLAGS) {
 
     fun flag(name: String) = options.containsKey(name)
     fun option(name: String): String? = options[name]
-    fun int(name: String, default: Int): Int = options[name]?.toIntOrNull() ?: default
+    fun int(name: String, default: Int): Int {
+        val value = options[name] ?: return default
+        return value.toIntOrNull()?.takeIf { it > 0 }
+            ?: throw UsageError("--$name needs a whole number above zero, not '$value'")
+    }
 
-    companion object {
-        val FLAGS = setOf("dry-run", "label", "help", "attachments", "rescan", "shape")
+    private companion object {
+        val FLAGS = setOf("dry-run", "help", "rescan", "shape")
+        val OPTIONAL_VALUE = setOf("dump", "from-corpus")
+        val OPTIONS = setOf("account", "months", "max-messages", "today", "home", "regions", "top")
     }
 }
