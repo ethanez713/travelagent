@@ -12,9 +12,10 @@ import org.jsoup.nodes.Element
  */
 object Microdata {
 
+    /** An item is top-level unless it is a property of one around it, however deep it is nested. */
     fun itemsIn(root: Element): List<JsonObject> =
         root.select("[itemscope][itemtype]")
-            .filter { it.parents().none { parent -> parent.hasAttr("itemscope") } }
+            .filter { !it.hasAttr("itemprop") || it.parents().none { parent -> parent.hasAttr("itemscope") } }
             .map(::toJson)
 
     private fun toJson(scope: Element): JsonObject {
@@ -39,7 +40,7 @@ object Microdata {
     /** Descendants belonging to this scope — anything under a nested itemscope belongs to that one. */
     private fun propertiesOf(scope: Element): List<Element> =
         scope.select("[itemprop]").filter { property ->
-            property.parents().takeWhile { it !== scope }.none { it.hasAttr("itemscope") }
+            property !== scope && property.parents().takeWhile { it !== scope }.none { it.hasAttr("itemscope") }
         }
 
     private fun valueOf(element: Element): String = when {

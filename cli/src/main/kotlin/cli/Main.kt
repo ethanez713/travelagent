@@ -229,7 +229,7 @@ private fun scanner(
     mail: MailSource? = null,
 ) = Scanner(
     mail ?: GmailApiSource(session.apis.gmail),
-    ExtractorChain.phase1(),
+    ExtractorChain.standard(),
     ProviderDirectory.builtIn,
     PlaceDirectory.airports,
     ScanLog(ScanLog.DEFAULT_PATH),
@@ -315,28 +315,24 @@ private fun newUnreadIds(ledger: Ledger, account: String): List<String> =
 /** Offline: the whole extractor exercised against saved mail, with no credentials in play. */
 private fun parse(args: Args) {
     if (args.positional.isEmpty()) error("usage: parse <file.eml>...")
-    val chain = ExtractorChain.phase1()
+    val chain = ExtractorChain.standard()
 
     args.positional.forEach { path ->
         val file = File(path)
-        val document = MimeDocument.parse(file.readBytes())
-        val extraction = chain.run(document)
-        if (args.flag("shape")) {
-            println(shapeLine(document, extraction))
-            return@forEach
+        MimeDocument.parse(file.readBytes()).messages().forEach { document ->
+            val extraction = chain.run(document)
+            println(if (args.flag("shape")) shapeLine(document, extraction) else parsedLines(file.name, document, extraction))
         }
-        println("${file.name}  ${document.from}  ${document.subject}")
-        if (extraction.isEmpty) {
-            println("  nothing extracted")
-        } else {
-            val origin = MessageOrigin(
-                "offline", file.name, document.date ?: Instant.EPOCH, document.senderDomain,
-            )
-            extraction.reservations
-                .map { Reservation.of(it, origin) }
-                .forEach { println("  [${extraction.layer}] ${it.naturalKeys.joinToString("  ")}\n      ${it.title}  ${it.start?.render()}") }
-        }
-        println()
+    }
+}
+
+private fun parsedLines(name: String, document: MimeDocument, extraction: Extraction): String = buildString {
+    appendLine("$name  ${document.from}  ${document.subject}")
+    if (extraction.isEmpty) appendLine("  nothing extracted")
+    val origin = MessageOrigin("offline", name, document.date ?: Instant.EPOCH, document.senderDomain)
+    extraction.reservations.map { Reservation.of(it, origin) }.forEach { row ->
+        appendLine("  [${extraction.layer}] ${row.naturalKeys.joinToString("  ")}")
+        appendLine("      ${row.title}  ${row.start?.render().orEmpty()}")
     }
 }
 

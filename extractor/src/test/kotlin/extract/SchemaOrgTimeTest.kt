@@ -39,4 +39,11 @@ class SchemaOrgTimeTest {
         assertNull(SchemaOrg.parseTime("next Tuesday"))
         assertNull(SchemaOrg.parseTime(""))
     }
+
+    @Test
+    fun `an offset without its colon and a space for the T are read`() {
+        assertEquals("2026-11-03T11:20", SchemaOrg.parseTime("2026-11-03T11:20:00-0800")!!.render())
+        assertEquals("2026-11-04T15:35", SchemaOrg.parseTime("2026-11-04T15:35:00.000+0900")!!.render())
+        assertEquals("2026-11-03T11:20", SchemaOrg.parseTime("2026-11-03 11:20")!!.render())
+    }
 }

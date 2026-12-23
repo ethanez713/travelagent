@@ -34,11 +34,7 @@ class MimeDocumentTest {
         val document = Fixtures.document("flight-with-pdf-attachment.eml")
         assertEquals(
             listOf("application/pdf", "application/vnd.apple.pkpass"),
-            document.attachments.map { it.mimeType }.sorted(),
-        )
-        assertEquals(
-            listOf("boardingpass.pdf", "pass.pkpass"),
-            document.attachments.mapNotNull { it.filename }.sorted(),
+            document.attachmentTypes.sorted(),
         )
     }
 
@@ -52,5 +48,40 @@ class MimeDocumentTest {
         val html = Fixtures.document("marriott-lodging-microdata.eml").htmlParts.single()
         assertTrue(html.contains("http://schema.org/LodgingBusiness"), html)
         assertTrue(html.contains("http://schema.org/ReservationConfirmed"), html)
+    }
+
+    @Test
+    fun `HTML text decodes its entities and keeps its line breaks`() {
+        val text = Fixtures.mail(
+            type = "text/html; charset=utf-8",
+            body = "<style>p{}</style><p>Confirmation:&#160;Caf&eacute;&nbsp;&#8217;</p><div>A&ndash;B &amp;lt;<br>C</div>",
+        ).plainText()
+        assertEquals(listOf("Confirmation: Café \u2019", "A-B &lt;", "C"), text.lines().filter { it.isNotBlank() })
+    }
+
+    @Test
+    fun `an undeclared charset is read as UTF-8, or as windows-1252 when it is not that`() {
+        assertEquals("Málaga", Fixtures.mail("Málaga", type = "text/plain").plainText())
+        val latin = "Content-Type: text/plain\r\n\r\nMálaga".toByteArray(charset("windows-1252"))
+        assertEquals("Málaga", MimeDocument.parse(latin).plainText())
+    }
+
+    @Test
+    fun `only inline plain text is the body`() {
+        val mail = Fixtures.mail(
+            type = "multipart/mixed; boundary=b",
+            body = "--b\r\nContent-Type: text/x-amp-html\r\n\r\n<amp></amp>\r\n" +
+                "--b\r\nContent-Type: text/plain\r\nContent-Disposition: attachment; filename=terms.txt\r\n\r\nTerms\r\n" +
+                "--b\r\nContent-Type: text/html\r\n\r\n<p>Body</p>\r\n--b--",
+        )
+        assertEquals("Body", mail.plainText().trim())
+        assertEquals(listOf("text/plain"), mail.attachmentTypes)
+    }
+
+    @Test
+    fun `a wall of angle brackets is read in linear time`() {
+        val started = System.nanoTime()
+        Fixtures.mail("<".repeat(100_000), type = "text/html").plainText()
+        assertTrue(System.nanoTime() - started < 2_000_000_000)
     }
 }

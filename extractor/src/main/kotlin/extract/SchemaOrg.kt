@@ -7,20 +7,16 @@ import kotlinx.serialization.json.JsonPrimitive
 import ledger.BookingStatus
 import ledger.ParseConfidence
 import ledger.ParsedReservation
-import ledger.Precision
 import ledger.ReservationType
 import ledger.WallTime
 import java.time.LocalDate
 import java.time.LocalDateTime
-import java.time.OffsetDateTime
-import java.time.format.DateTimeParseException
 
 /**
  * Maps Google's Gmail markup vocabulary onto the ledger's own types.
  *
  * A taxi is deliberately `other` rather than `car`: `car` means a rental in the key derivation
- * table, and letting a ride to the airport satisfy `outbound_travel` would be a
- * false positive in exactly the direction the readiness engine must not fail.
+ * table, and a ride to the airport must not tick a trip's "getting around" step.
  */
 object SchemaOrg {
 
@@ -54,19 +50,29 @@ object SchemaOrg {
         walk(root)
     }
 
-    /** One reservation object yields several results when it carries several legs. */
-    fun toReservations(node: JsonObject): List<ParsedReservation> {
+    /**
+     * One reservation object yields several results when it carries several legs.
+     * [subjectCancels] decides only when the markup states no status of its own.
+     */
+    fun toReservations(node: JsonObject, subjectCancels: Boolean = false): List<ParsedReservation> {
         val type = typesOf(node).firstNotNullOfOrNull { RESERVATION_TYPES[it] } ?: return emptyList()
         val legs = node["reservationFor"].asObjects().ifEmpty { listOf(JsonObject(emptyMap())) }
-        return legs.map { leg -> toReservation(type, node, leg) }
+        val status = statusOf(node) ?: if (subjectCancels) BookingStatus.CANCELLED else BookingStatus.CONFIRMED
+        return legs.map { leg -> toReservation(type, status, node, leg) }
     }
 
-    private fun toReservation(type: ReservationType, node: JsonObject, leg: JsonObject): ParsedReservation {
+    private fun toReservation(
+        type: ReservationType,
+        status: BookingStatus,
+        node: JsonObject,
+        leg: JsonObject,
+    ): ParsedReservation {
         val provider = providerOf(type, node, leg)
         val carrier = carrierCodeOf(type, leg)
         val number = serviceNumberOf(type, leg, carrier)
         // A rental states where the car is collected on the reservation; its leg is the car.
-        val from = leg.place(fromKeys(type)) ?: node.place(fromKeys(type)) ?: leg.selfAsPlace(type)
+        val from = leg.selfAsPlace(type) ?: leg.place(fromKeys(type)) ?: node.place(fromKeys(type))
+            ?: leg.venueName(type)
         val to = leg.place(toKeys(type)) ?: node.place(toKeys(type))
         // schema.org hangs times off the leg for a Flight and off the reservation for a stay
         // or a rental, so both nodes are consulted with the same keys.
@@ -75,7 +81,7 @@ object SchemaOrg {
 
         val parsed = ParsedReservation(
             type = type,
-            bookingStatus = statusOf(node),
+            bookingStatus = status,
             title = titleOf(type, provider, carrier, number, from, to, leg),
             provider = provider,
             carrierCode = carrier,
@@ -92,9 +98,15 @@ object SchemaOrg {
 
     // --- field selection per reservation type -------------------------------------------------
 
-    /** A hotel, venue or restaurant *is* its own place; there is no separate location node. */
-    private fun JsonObject.selfAsPlace(type: ReservationType): Place? {
-        if (type !in setOf(ReservationType.LODGING, ReservationType.EVENT, ReservationType.DINING)) return null
+    /** A hotel or restaurant *is* its own place, whether or not it also states an address. */
+    private fun JsonObject.selfAsPlace(type: ReservationType): Place? =
+        if (type == ReservationType.LODGING || type == ReservationType.DINING) namedPlace() else null
+
+    /** An event is held somewhere, and is named itself only when it does not say where. */
+    private fun JsonObject.venueName(type: ReservationType): Place? =
+        if (type == ReservationType.EVENT) namedPlace() else null
+
+    private fun JsonObject.namedPlace(): Place? {
         val parts = listOfNotNull(text("name"), obj("address")?.text("addressLocality")).distinct()
         return if (parts.isEmpty()) null else Place(parts.joinToString(", "), null)
     }
@@ -133,10 +145,13 @@ object SchemaOrg {
 
     // --- individual fields --------------------------------------------------------------------
 
-    private fun statusOf(node: JsonObject): BookingStatus {
-        val raw = node.text("reservationStatus")?.substringAfterLast('/').orEmpty()
+    /** Null when the markup states no status. */
+    private fun statusOf(node: JsonObject): BookingStatus? {
+        val raw = node.text("reservationStatus")?.substringAfterLast('/') ?: return null
         return when {
             raw.endsWith("Cancelled", ignoreCase = true) -> BookingStatus.CANCELLED
+            // schema.org spells it with two Ls and emitters do not all follow.
+            raw.endsWith("Canceled", ignoreCase = true) -> BookingStatus.CANCELLED
             raw.endsWith("Hold", ignoreCase = true) -> BookingStatus.HELD
             raw.endsWith("Pending", ignoreCase = true) -> BookingStatus.HELD
             else -> BookingStatus.CONFIRMED
@@ -155,8 +170,11 @@ object SchemaOrg {
 
     private fun carrierCodeOf(type: ReservationType, leg: JsonObject): String? = when (type) {
         ReservationType.FLIGHT -> leg.obj("airline")?.text("iataCode")
+            ?: leg.text("flightNumber")?.let { PREFIXED_FLIGHT.matchEntire(it.trim())?.groupValues?.get(1) }
         else -> null
     }
+
+    private val PREFIXED_FLIGHT = Regex("""([A-Z][A-Z0-9]|[0-9][A-Z])\s?\d{1,4}""")
 
     /**
      * Emitters disagree on whether `flightNumber` carries the carrier prefix, so a leading
@@ -201,8 +219,8 @@ object SchemaOrg {
      */
     private fun confidenceOf(r: ParsedReservation): ParseConfidence {
         val complete = when (r.type) {
-            ReservationType.FLIGHT, ReservationType.RAIL, ReservationType.BUS ->
-                r.carrierCode != null || r.serviceNumber != null
+            ReservationType.FLIGHT -> r.carrierCode != null && r.serviceNumber != null
+            ReservationType.RAIL, ReservationType.BUS -> r.serviceNumber != null
             ReservationType.LODGING -> r.start != null && r.end != null
             else -> true
         } && r.start != null && r.confirmation != null
@@ -227,7 +245,7 @@ object SchemaOrg {
     }
 
     private fun JsonObject.time(keys: List<String>): WallTime? =
-        keys.firstNotNullOfOrNull { text(it) }?.let(::parseTime)
+        keys.firstNotNullOfOrNull { key -> text(key)?.let(::parseTime) }
 
     /**
      * A zone-bearing `Z` timestamp keeps `UTC` as its zone; a numeric offset keeps none, because
@@ -235,16 +253,17 @@ object SchemaOrg {
      */
     fun parseTime(raw: String): WallTime? {
         val text = raw.trim()
-        runCatching {
-            val offset = OffsetDateTime.parse(text)
-            val zone = if (offset.offset.totalSeconds == 0 && text.endsWith("Z", ignoreCase = true)) "UTC" else null
-            return WallTime(offset.toLocalDateTime(), Precision.DATETIME, zone)
-        }
-        runCatching { return WallTime.dateTime(LocalDateTime.parse(text)) }
-        runCatching { return WallTime.date(LocalDate.parse(text)) }
-        return runCatching { WallTime.dateTime(LocalDateTime.parse(text.substringBefore('+').substringBefore('Z'))) }
-            .getOrElse { if (it is DateTimeParseException) null else throw it }
+        val (day, clock, offset) = DATE_AND_TIME.matchEntire(text)?.destructured
+            ?: return runCatching { WallTime.date(LocalDate.parse(text)) }.getOrNull()
+        val zone = if (offset.equals("Z", ignoreCase = true)) "UTC" else null
+        return runCatching { WallTime.dateTime(LocalDateTime.parse("${day}T$clock"), zone) }.getOrNull()
     }
+
+    /** ISO 8601 as emitters write it: the `T` may be a space and the offset may lack its colon. */
+    private val DATE_AND_TIME = Regex(
+        """(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}(?::\d{2})?)(?:\.\d+)?\s*(Z|[+-]\d{2}(?::?\d{2})?)?""",
+        RegexOption.IGNORE_CASE,
+    )
 
     private fun typesOf(node: JsonObject): List<String> =
         node["@type"].asStrings().map { it.substringAfterLast('/') }

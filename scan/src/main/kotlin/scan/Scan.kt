@@ -1,5 +1,6 @@
 package scan
 
+import extract.Extraction
 import extract.ExtractorChain
 import extract.MimeDocument
 import ledger.CandidateQuery
@@ -48,7 +49,7 @@ data class ScanSummary(
 
 class Scanner(
     private val mail: MailSource,
-    private val chain: ExtractorChain = ExtractorChain.phase1(),
+    private val chain: ExtractorChain = ExtractorChain.standard(),
     private val providers: ProviderDirectory = ProviderDirectory.builtIn,
     private val places: PlaceDirectory = PlaceDirectory.airports,
     private val log: ScanLog? = null,
@@ -203,35 +204,24 @@ class Scanner(
         val fetched = mail.fetch(ref)
         val raw = fetched.bytes
         corpus?.save(account, ref.messageId, raw)
-        val document = MimeDocument.parse(raw)
-        val origin = MessageOrigin(
-            account, ref.messageId, document.date ?: Instant.EPOCH, document.senderDomain,
-        )
-        val extraction = chain.run(document)
-        val reservations = extraction.reservations.map { Reservation.of(it, origin, providers, places) }
+        val readings = MimeDocument.parse(raw).messages().map { Reading(it, chain.run(it)) }
+        val reservations = readings.flatMap { reading ->
+            val origin = originOf(account, ref, reading.document)
+            reading.extraction.reservations.map { Reservation.of(it, origin, providers, places) }
+        }
+        val failures = if (reservations.isEmpty()) readings.flatMap { it.extraction.failures } else emptyList()
 
-        extraction.failures.forEach { failure ->
+        failures.forEach { failure ->
             broken += failure.detector
             queue?.save(failure.detector, ref.messageId, raw)
         }
 
         val carriesLabel = labelId != null && (ref.labeled || labelId in fetched.labelIds)
-        val verdict = if (carriesLabel) {
-            CandidateVerdict(0, listOf("labelled by you"), isCandidate = true)
-        } else {
-            CandidateScorer.score(
-                CandidateSignals(
-                    senderDomain = document.senderDomain,
-                    subject = document.subject,
-                    bodyText = document.searchableText(),
-                    hasUnparsedMarkup = extraction.isEmpty && document.looksMarkedUp(),
-                    hasCalendarPart = document.calendarParts.isNotEmpty(),
-                    attachmentTypes = document.attachments.map { it.mimeType },
-                    extractedReservations = reservations.size,
-                ),
-                CandidateQuery.vendorDomains.toSet(),
-            )
-        }
+        // A forward's own cover note is rarely the travel mail; the message it carries is.
+        val (likeliest, scored) = readings.map { it to score(it, reservations.size) }.maxBy { it.second.score }
+        val document = likeliest.document
+        val verdict =
+            if (carriesLabel) CandidateVerdict(0, listOf("labelled by you"), isCandidate = true) else scored
         if (reservations.isEmpty() && (manualQueue || verdict.isCandidate)) {
             if (carriesLabel) {
                 // Kept so the next rule can be written from the bytes. A message that parsed
@@ -239,7 +229,7 @@ class Scanner(
                 flaggedCorpus?.save(account, ref.messageId, raw)
                 flagged += "$account|${ref.messageId}"
             }
-            stubs += Reservation.stub(origin, document.subject, providers)
+            stubs += Reservation.stub(originOf(account, ref, document), document.subject, providers)
         }
 
         log?.record(
@@ -249,18 +239,39 @@ class Scanner(
                 document.senderDomain,
                 if (reservations.isEmpty()) ScanEvent.UNREADABLE else ScanEvent.PARSED,
             ).copy(
-                layer = extraction.layer,
+                layer = readings.firstNotNullOfOrNull { it.extraction.layer },
                 reservations = reservations.size,
                 types = reservations.map { it.type.wire }.distinct(),
                 confidence = reservations.map { it.parsed.parseConfidence.wire }.distinct(),
                 htmlParts = document.htmlParts.size,
-                attachments = document.attachments.size,
+                attachments = document.attachmentTypes.size,
                 candidateScore = verdict.score,
                 candidateReasons = verdict.reasons,
-                brokenDetectors = extraction.failures.map { it.detector },
-                attachmentTypes = document.attachments.map { it.mimeType }.distinct().sorted(),
+                brokenDetectors = failures.map { it.detector },
+                attachmentTypes = document.attachmentTypes.distinct().sorted(),
             )
         )
         return reservations
+    }
+
+    private class Reading(val document: MimeDocument, val extraction: Extraction)
+
+    private fun originOf(account: String, ref: MessageRef, document: MimeDocument) =
+        MessageOrigin(account, ref.messageId, document.date ?: Instant.EPOCH, document.senderDomain)
+
+    private fun score(reading: Reading, extractedReservations: Int): CandidateVerdict {
+        val document = reading.document
+        return CandidateScorer.score(
+            CandidateSignals(
+                senderDomain = document.senderDomain,
+                subject = document.subject,
+                bodyText = document.searchableText(),
+                hasUnparsedMarkup = reading.extraction.isEmpty && document.looksMarkedUp(),
+                hasCalendarPart = document.calendarParts.isNotEmpty(),
+                attachmentTypes = document.attachmentTypes,
+                extractedReservations = extractedReservations,
+            ),
+            CandidateQuery.vendorDomains.toSet(),
+        )
     }
 }

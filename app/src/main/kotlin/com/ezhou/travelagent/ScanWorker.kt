@@ -37,7 +37,7 @@ class ScanWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         val state = File(applicationContext.filesDir, "scan").apply { mkdirs() }.toPath()
         val scanner = Scanner(
             mail = GmailApiSource(GoogleApis(RefreshingTokens(BuildConfig.GOOGLE_CLIENT_ID, account.refreshToken)).gmail),
-            chain = ExtractorChain.phase1(),
+            chain = ExtractorChain.standard(),
             providers = ProviderDirectory.builtIn,
             places = PlaceDirectory.airports,
             processed = ProcessedMessages(state.resolve("processed-messages.txt")),

@@ -20,7 +20,7 @@ class ShapeLineTest {
 
     private fun shapeOf(subject: String): String {
         val document = MimeDocument.parse(mail(subject))
-        return shapeLine(document, ExtractorChain.phase1().run(document))
+        return shapeLine(document, ExtractorChain.standard().run(document))
     }
 
     @Test

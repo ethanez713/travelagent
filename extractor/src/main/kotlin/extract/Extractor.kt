@@ -1,8 +1,9 @@
 package extract
 
+import extract.rules.VendorRules
 import kotlinx.serialization.json.JsonObject
 import ledger.ParsedReservation
-import org.jsoup.Jsoup
+import org.jsoup.nodes.Document
 
 interface ExtractionLayer {
     val name: String
@@ -30,10 +31,6 @@ data class Extraction(
     val failures: List<ExtractionFailure> = emptyList(),
 ) {
     val isEmpty get() = reservations.isEmpty()
-
-    companion object {
-        val nothing = Extraction(null, emptyList())
-    }
 }
 
 /**
@@ -45,9 +42,9 @@ object StructuredMarkup : ExtractionLayer {
     override val name = "L1"
 
     override fun extract(document: MimeDocument): List<ParsedReservation> =
-        document.htmlParts
-            .flatMap { html -> reservationNodes(Jsoup.parse(html)) }
-            .flatMap(SchemaOrg::toReservations)
+        document.htmlDocuments
+            .flatMap(::reservationNodes)
+            .flatMap { SchemaOrg.toReservations(it, subjectCancels = document.subjectCancels) }
             .distinct()
 
     override fun claimedBy(document: MimeDocument) =
@@ -55,39 +52,47 @@ object StructuredMarkup : ExtractionLayer {
 
     /** A node declaring a reservation type exists, whether or not the mapper could use it. */
     fun hasReservationNodes(document: MimeDocument): Boolean =
-        document.htmlParts.any { html -> reservationNodes(Jsoup.parse(html)).isNotEmpty() }
+        document.htmlDocuments.any { reservationNodes(it).isNotEmpty() || JsonLd.hasUnreadableReservation(it) }
 
-    private fun reservationNodes(document: org.jsoup.nodes.Document): List<JsonObject> =
-        JsonLd.blocksIn(document).flatMap(SchemaOrg::reservationsIn) +
-            Microdata.itemsIn(document).filter(SchemaOrg::isReservation)
+    private fun reservationNodes(document: Document): List<JsonObject> =
+        (JsonLd.blocksIn(document) + Microdata.itemsIn(document)).flatMap(SchemaOrg::reservationsIn)
 }
 
 /**
- * Layers run in order and the first one to produce anything wins, so a vendor's own markup is
- * never second-guessed by a heuristic written later.
+ * Layers run in order and the first one to read a dated booking wins, so a vendor's own markup
+ * is never second-guessed by a heuristic written later.
  */
 class ExtractorChain(private val layers: List<ExtractionLayer>) {
 
     /**
      * A failure recorded by an earlier layer is discarded once a later one succeeds: the
      * message was read, and which detector got there is not a defect. Failures survive only
-     * when nothing read the message at all.
+     * when nothing read the message at all. A layer that throws is one that failed, so hostile
+     * or broken input costs that layer's reading and never the message.
      */
     fun run(document: MimeDocument): Extraction {
         val failures = mutableListOf<ExtractionFailure>()
+        var undated: Extraction? = null
         for (layer in layers) {
-            val claimed = layer.claimedBy(document)
-            val reservations = layer.extract(document)
-            if (reservations.isNotEmpty()) return Extraction(layer.name, reservations)
-            if (claimed != null) failures += ExtractionFailure(layer.name, claimed)
+            val reservations = try {
+                layer.extract(document).also { found ->
+                    if (found.isEmpty()) layer.claimedBy(document)?.let { failures += ExtractionFailure(layer.name, it) }
+                }
+            } catch (failure: Exception) {
+                failures += ExtractionFailure(layer.name, "threw ${failure::class.simpleName}")
+                emptyList()
+            } catch (failure: StackOverflowError) {
+                failures += ExtractionFailure(layer.name, "threw StackOverflowError")
+                emptyList()
+            }
+            if (reservations.any { it.start != null }) return Extraction(layer.name, reservations)
+            if (undated == null && reservations.isNotEmpty()) undated = Extraction(layer.name, reservations)
         }
-        return Extraction(null, emptyList(), failures)
+        return undated ?: Extraction(null, emptyList(), failures)
     }
 
     companion object {
-        /** L1 markup, then L2 invites, then L5 vendor rules. L3 joins when barcodes land. */
-        fun phase1() = ExtractorChain(
-            listOf(StructuredMarkup, CalendarInvites, extract.rules.VendorRules),
-        )
+        /** Layer names follow docs/SPEC.md "Extraction", which also says why L3 and L4 are absent. */
+        fun standard() = ExtractorChain(listOf(StructuredMarkup, CalendarInvites, VendorRules))
     }
 }
