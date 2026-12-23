@@ -222,4 +222,31 @@ class AbsorbTest {
         assertTrue(result.trips.isEmpty())
         assertEquals(Filing.INBOX, result.reservations.single().filing)
     }
+
+    @Test
+    fun `a cancelled booking that is confirmed again comes back to the inbox`() {
+        val today = LocalDate.parse("2026-10-10")
+        val cancelled = reservation(flight(status = BookingStatus.CANCELLED), "m1", "2026-09-01T00:00:00Z")
+        val once = Absorb.absorb(Ledger(), listOf(cancelled), emptyList(), today)
+        assertEquals(Filing.BACKGROUND, once.reservations.single().filing)
+
+        val confirmed = reservation(flight(), "m2", "2026-09-05T00:00:00Z")
+        val twice = Absorb.absorb(once, listOf(confirmed), emptyList(), today)
+
+        assertEquals(Filing.INBOX, twice.reservations.single().filing)
+    }
+
+    @Test
+    fun `a pair you kept apart stays apart when one of them is folded into its copy`() {
+        val other = reservation(flight(number = "7", confirmation = "OTHER"), "m0", "2026-08-01T00:00:00Z")
+        val scanned = reservation(flight(), "m1", "2026-09-01T00:00:00Z")
+        val copy = reservation(flight(), "m2", "2026-09-02T00:00:00Z")
+        val ledger = Actions.keepApart(
+            Ledger(reservations = listOf(other, scanned, copy)), other.reservationId, copy.reservationId,
+        )
+
+        val result = Absorb.absorb(ledger, emptyList(), emptyList(), LocalDate.parse("2026-10-10"))
+
+        assertEquals(setOf(keptApartKey(other.reservationId, scanned.reservationId)), result.keptApart)
+    }
 }

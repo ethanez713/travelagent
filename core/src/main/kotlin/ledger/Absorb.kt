@@ -17,15 +17,21 @@ object Absorb {
         val reservations = ingested.reservations.map { row ->
             val created = row.reservationId in ingested.createdIds
             val effective = row.effective()
-            val background = (created && !effective.type.isTravel && effective.type != ReservationType.LODGING) ||
-                (row.filing == Filing.INBOX && effective.bookingStatus == BookingStatus.CANCELLED)
-            if (background && row.filing != Filing.BACKGROUND) row.copy(filing = Filing.BACKGROUND) else row
+            val cancelled = effective.bookingStatus == BookingStatus.CANCELLED
+            val asksForATrip = effective.type.isTravel || effective.type == ReservationType.LODGING
+            when {
+                (created && !asksForATrip) || (row.filing == Filing.INBOX && cancelled) ->
+                    row.copy(filing = Filing.BACKGROUND)
+                row.filing == Filing.BACKGROUND && asksForATrip && !cancelled -> row.copy(filing = Filing.INBOX)
+                else -> row
+            }
         }
         val unread = mergeUnread(ledger, stubs, flagged)
         val seen = ledger.unread.mapTo(HashSet()) { it.messageKey }
         val updated = ledger.copy(
             reservations = reservations,
             unread = unread,
+            keptApart = ledger.keptApart.mapNotNullTo(LinkedHashSet()) { repointed(it, ingested.foldedInto) },
             lastScan = ScanNews(
                 at = at,
                 reservationIds = ingested.createdIds.toList(),
@@ -39,6 +45,13 @@ object Absorb {
             ledger.settings.placeAliases,
         )
         return fileThePast(updated, today, cities)
+    }
+
+    /** Null when the two rows you kept apart have become one. */
+    private fun repointed(pair: String, foldedInto: Map<String, String>): String? {
+        if (foldedInto.isEmpty()) return pair
+        val ids = pair.split(KEPT_APART_SEPARATOR).map { foldedInto[it] ?: it }
+        return if (ids.distinct().size == 2) keptApartKey(ids[0], ids[1]) else null
     }
 
     fun fileThePast(ledger: Ledger, today: LocalDate, cities: Cities): Ledger {

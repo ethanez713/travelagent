@@ -91,7 +91,9 @@ data class Ledger(
     val skippedHolidays: Set<String> = emptySet(),
 )
 
-fun keptApartKey(a: String, b: String): String = if (a <= b) "$a|$b" else "$b|$a"
+fun keptApartKey(a: String, b: String): String = listOf(a, b).sorted().joinToString(KEPT_APART_SEPARATOR)
+
+internal const val KEPT_APART_SEPARATOR = "|"
 
 object LedgerCodec {
     private val json = Json {
