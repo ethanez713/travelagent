@@ -3,6 +3,12 @@ package ledger
 import java.time.temporal.ChronoUnit
 import kotlin.math.abs
 
+data class MergeCandidate(
+    val reason: MergeReason,
+    val reservationIds: List<String>,
+    val evidence: String,
+)
+
 /**
  * The ways one booking ends up in two rows despite the key scheme.
  *
@@ -126,9 +132,6 @@ object SoftMatch {
     private fun travellersCouldOverlap(a: ParsedReservation, b: ParsedReservation): Boolean =
         a.travelers.isEmpty() || b.travelers.isEmpty() ||
             a.travelers.map(::slug).intersect(b.travelers.map(::slug).toSet()).isNotEmpty()
-
-    private val ParsedReservation.reference: String?
-        get() = confirmation?.trim()?.uppercase()?.takeIf { it.isNotEmpty() }
 
     /** Wide enough for a rebooked week, narrow enough not to reach the next trip. */
     private const val REPLACEMENT_WINDOW_DAYS = 14L

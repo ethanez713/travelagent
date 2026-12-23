@@ -93,26 +93,24 @@ class IngestTest {
     }
 
     @Test
-    fun `one parse reaching two rows raises a candidate and writes nothing`() {
+    fun `a parse that reaches two rows lands on the one its vendor UID names`() {
         val byUid = reservation(
             flight(confirmation = null).copy(externalId = "uid-1"), "m1", "2026-09-01T10:00:00Z",
         )
         val byConfirmation = reservation(flight(), "m2", "2026-09-02T10:00:00Z")
         val both = reservation(
-            flight().copy(externalId = "uid-1"), "m3", "2026-09-03T10:00:00Z",
+            flight(status = BookingStatus.CANCELLED).copy(externalId = "uid-1"), "m3", "2026-09-03T10:00:00Z",
         )
 
         val seeded = Ingest.run(emptyList(), listOf(byUid, byConfirmation))
-        assertEquals(2, seeded.reservations.size)
-
         val result = Ingest.run(seeded.reservations, listOf(both))
+        val again = Ingest.run(result.reservations, listOf(both))
 
-        assertEquals(2, result.reservations.size, "an ambiguous parse is never written")
-        assertEquals(MergeReason.AMBIGUOUS_KEYS, result.candidates.single().reason)
-        assertEquals(
-            seeded.reservations.map { it.reservationId }.toSet(),
-            result.candidates.single().reservationIds.toSet(),
-        )
+        for (rows in listOf(result.reservations, again.reservations)) {
+            assertEquals(2, rows.size, "the two rows are never merged for you")
+            assertEquals(BookingStatus.CANCELLED, rows.single { it.reservationId == byUid.reservationId }.bookingStatus)
+            assertEquals(BookingStatus.CONFIRMED, rows.single { it.reservationId == byConfirmation.reservationId }.bookingStatus)
+        }
     }
 
     @Test
@@ -136,7 +134,7 @@ class IngestTest {
         val result = Ingest.run(listOf(original, copy), emptyList())
 
         assertEquals(1, result.reservations.size)
-        assertEquals(1, result.collapsed)
+        assertEquals(setOf(copy.reservationId), result.foldedInto.keys)
         assertEquals(original.reservationId, result.reservations.single().reservationId)
         assertEquals(
             (original.naturalKeys + copy.naturalKeys).toSet(),
@@ -152,7 +150,7 @@ class IngestTest {
         val result = Ingest.run(listOf(out, back), emptyList())
 
         assertEquals(2, result.reservations.size)
-        assertEquals(0, result.collapsed)
+        assertTrue(result.foldedInto.isEmpty())
     }
 
     @Test
@@ -203,6 +201,65 @@ class IngestTest {
         assertEquals("ZZ999", added.parsed.confirmation)
         assertTrue(MESSAGE !in added.naturalKeys)
     }
+
+    @Test
+    fun `two trains on one reference and one day are two bookings`() {
+        val out = reservation(train("2151", "New York, NY", "Chicago, IL"), "m1")
+        val back = reservation(train("2190", "Chicago, IL", "New York, NY"), "m1")
+
+        assertEquals(2, ingest(out, back).reservations.size)
+    }
+
+    @Test
+    fun `a booking stored under an older key still takes the notice that follows it`() {
+        val stored = reservation(train("2151", "New York, NY", "Chicago, IL"), "m1", "2026-09-01T10:00:00Z")
+            .copy(naturalKeys = listOf("rail|provider_amtrak|R1|2026-11-03"))
+        val notice = reservation(
+            train("2151", "New York, NY", "Chicago, IL").copy(fromName = null, toName = "CHI"),
+            "m2", "2026-11-03T06:00:00Z",
+        )
+
+        assertEquals(stored.reservationId, Ingest.run(listOf(stored), listOf(notice)).reservations.single().reservationId)
+    }
+
+    @Test
+    fun `two rooms booked in one email are two bookings on every scan`() {
+        val rooms = listOf("A1", "B2").map { reservation(lodging(confirmation = it), "m1") }
+
+        val once = Ingest.run(emptyList(), rooms)
+        assertEquals(2, Ingest.run(once.reservations, emptyList()).reservations.size)
+    }
+
+    @Test
+    fun `folding a copy keeps the trip and the corrections you gave it`() {
+        val scanned = reservation(flight(), "m1", "2026-09-01T10:00:00Z")
+        val typed = Actions.addManual(Ledger(reservations = listOf(scanned)), flight(), tripId = "trip_1")
+        val ledger = Actions.edit(typed, typed.reservations.last().reservationId, EditableField.TITLE, "Outbound")
+
+        val row = Ingest.run(ledger.reservations, emptyList()).reservations.single()
+
+        assertEquals(scanned.reservationId, row.reservationId)
+        assertEquals("trip_1", row.tripId)
+        assertEquals(Filing.FILED, row.filing)
+        assertEquals("Outbound", row.effective().title)
+    }
+
+    @Test
+    fun `a booking replaced by a copy that is folded away points at the row that is left`() {
+        val older = reservation(flight(number = "7", confirmation = "OLD"), "m0", "2026-08-01T10:00:00Z")
+        val scanned = reservation(flight(), "m1", "2026-09-01T10:00:00Z")
+        val copy = reservation(flight(), "m2", "2026-09-02T10:00:00Z")
+        val rows = listOf(older.copy(supersededBy = copy.reservationId), scanned, copy)
+
+        val result = Ingest.run(rows, emptyList())
+
+        assertEquals(scanned.reservationId, result.reservations.single { it.reservationId == older.reservationId }.supersededBy)
+        assertEquals(mapOf(copy.reservationId to scanned.reservationId), result.foldedInto)
+    }
+
+    private fun train(number: String, from: String, to: String) =
+        flight(number = number, confirmation = "R1", from = from, to = to)
+            .copy(type = ReservationType.RAIL, carrierCode = null, provider = "Amtrak")
 
     private fun flaggedManual(): Reservation {
         val mail = UnreadMail(

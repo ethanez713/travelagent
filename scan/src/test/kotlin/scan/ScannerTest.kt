@@ -3,6 +3,7 @@ package scan
 import kotlinx.coroutines.runBlocking
 import ledger.BookingStatus
 import ledger.Ingest
+import ledger.SoftMatch
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -77,6 +78,7 @@ class ScannerTest {
             result.reservations.map { it.providerId },
             "both arrive under the agency's own domain, whatever the property is called",
         )
-        assertTrue(result.candidates.isEmpty(), result.candidates.toString())
+        val (first, second) = result.reservations
+        assertTrue(SoftMatch.candidates(second, listOf(first)).isEmpty())
     }
 }

@@ -30,7 +30,7 @@ object NaturalKey {
 
     private fun content(r: ParsedReservation, providerId: String?): String? {
         val provider = providerId.orEmpty()
-        val confirmation = r.confirmation?.trim()?.uppercase()?.takeIf { it.isNotEmpty() }
+        val confirmation = r.reference
         val departureDate = r.start?.date?.toString()
 
         return when (r.type) {
@@ -38,9 +38,10 @@ object NaturalKey {
             ReservationType.LODGING, ReservationType.CAR ->
                 if (confirmation != null) join(r.type.wire, provider, confirmation)
                 else fallback(r, provider)
+            // Without the service number, two trains on one ticket and one day are one booking.
             ReservationType.RAIL, ReservationType.BUS ->
                 if (confirmation != null && departureDate != null)
-                    join(r.type.wire, provider, confirmation, departureDate)
+                    join(r.type.wire, provider, confirmation, departureDate, r.serviceNumber?.trim()?.uppercase().orEmpty())
                 else fallback(r, provider)
             else -> fallback(r, provider)
         }
@@ -81,3 +82,7 @@ object NaturalKey {
 
     private fun join(vararg parts: String) = parts.joinToString("|")
 }
+
+/** The booking reference as it is compared: trimmed, upper case, null when blank. */
+internal val ParsedReservation.reference: String?
+    get() = confirmation?.trim()?.uppercase()?.takeIf { it.isNotEmpty() }

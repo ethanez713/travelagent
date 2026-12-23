@@ -64,9 +64,6 @@ enum class ProviderKind(override val wire: String) : WireEnum {
 
 /** Why two or more rows might be one booking, and a human has to say. */
 enum class MergeReason(override val wire: String) : WireEnum {
-    /** One parse's keys reached several existing rows at once. */
-    AMBIGUOUS_KEYS("ambiguous_keys"),
-
     /** One reference, and a field the key is built from has moved — the airline changed your flight. */
     REBOOKING("rebooking"),
 

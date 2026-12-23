@@ -31,7 +31,7 @@ class LedgerCodecTest {
         val row = reservation(
             flight().copy(
                 end = WallTime.dateTime(LocalDateTime.parse("2026-11-04T15:00"), "Asia/Tokyo"),
-                travelers = listOf("Jane"),
+                travelers = listOf("Alex"),
                 externalId = "uid-1",
                 parseConfidence = ParseConfidence.REVIEW,
             ),

@@ -6,11 +6,12 @@ import kotlin.test.assertTrue
 
 class SoftMatchTest {
 
-    private fun ingest(vararg incoming: Reservation) = incoming.fold(
-        IngestResult(emptyList(), emptyList(), emptySet())
-    ) { acc, signal ->
-        val next = Ingest.run(acc.reservations, listOf(signal))
-        next.copy(candidates = acc.candidates + next.candidates)
+    private class Raised(val reservations: List<Reservation>, val candidates: List<MergeCandidate>)
+
+    private fun ingest(earlier: Reservation, later: Reservation): Raised {
+        val rows = Ingest.run(listOf(earlier), listOf(later)).reservations
+        val newer = rows.find { it.reservationId == later.reservationId } ?: return Raised(rows, emptyList())
+        return Raised(rows, SoftMatch.candidates(newer, rows - newer))
     }
 
     @Test
@@ -89,7 +90,7 @@ class SoftMatchTest {
     @Test
     fun `named travellers that do not intersect are two people, not one booking`() {
         val mine = reservation(
-            flight(confirmation = "ABC123").copy(travelers = listOf("Jane")), "m1", "2026-09-01T10:00:00Z",
+            flight(confirmation = "ABC123").copy(travelers = listOf("Alex")), "m1", "2026-09-01T10:00:00Z",
         )
         val hers = reservation(
             flight(confirmation = null).copy(travelers = listOf("Robin")), "m2", "2026-09-02T10:00:00Z",

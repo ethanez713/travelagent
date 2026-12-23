@@ -8,7 +8,7 @@ class NaturalKeyTest {
 
     @Test
     fun `two travellers on one PNR key identically`() {
-        val mine = flight(confirmation = "ABC123").copy(travelers = listOf("Jane"))
+        val mine = flight(confirmation = "ABC123").copy(travelers = listOf("Alex"))
         val hers = flight(confirmation = "ABC123").copy(travelers = listOf("Robin"))
         assertEquals(NaturalKey.of(mine), NaturalKey.of(hers))
     }
