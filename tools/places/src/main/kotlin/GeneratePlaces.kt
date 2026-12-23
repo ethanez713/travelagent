@@ -1,5 +1,6 @@
 import net.iakovlev.timeshape.TimeZoneEngine
 import java.io.File
+import java.util.Locale
 import java.util.zip.GZIPOutputStream
 
 /**
@@ -33,7 +34,7 @@ fun main(args: Array<String>) {
     println("resolved=$resolved unresolved=$unresolved bytes=${target.length()}")
 }
 
-private fun trim(value: Double) = String.format("%.4f", value).trimEnd('0').trimEnd('.')
+private fun trim(value: Double) = String.format(Locale.ROOT, "%.4f", value).trimEnd('0').trimEnd('.')
 
 private fun escape(value: String) =
     if (value.any { it == ',' || it == '"' || it == '\n' }) "\"" + value.replace("\"", "\"\"") + "\""

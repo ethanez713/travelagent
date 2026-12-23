@@ -10,7 +10,7 @@ also what keeps it out of `gradle/verification-metadata.xml`.
 
 ```
 curl -sSLo /tmp/airports.csv https://davidmegginson.github.io/ourairports-data/airports.csv
-gradle -p tools/places run --args="/tmp/airports.csv \
+./gradlew -p tools/places run --args="/tmp/airports.csv \
   $PWD/core/src/main/resources/places/airports.csv.gz"
 ```
 
