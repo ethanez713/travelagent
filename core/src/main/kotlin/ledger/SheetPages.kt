@@ -43,8 +43,7 @@ object SheetPages {
         } else {
             view.checklist.items.map { item -> listOf(item.title, item.state.word, item.detailCell()) }
         }
-        val bookings = view.members
-            .filter { it.effective().bookingStatus != BookingStatus.CANCELLED }
+        val bookings = activeMembers(view.members)
             .sortedWith(compareBy(nullsLast()) { it.effective().dateSpan?.start })
             .map { booking -> listOf(booking.label(), booking.whenLine(withYear = true)) }
         val booked = if (bookings.isEmpty()) listOf(listOf("Nothing booked yet.")) else bookings

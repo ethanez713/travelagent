@@ -270,4 +270,20 @@ class SheetPagesTest {
 
     private fun filed(trip: Trip, parsed: ParsedReservation, messageId: String) =
         reservation(parsed, messageId).copy(tripId = trip.id, filing = Filing.FILED)
+
+    @Test
+    fun `a trip's tab leaves out a booking you replaced`() {
+        val portland = trip(name = "Portland", start = "2026-11-21", end = "2026-11-29")
+        val older = filed(portland, flight(number = "1", departure = "2026-11-21T08:00"), "old")
+        val newer = filed(portland, flight(number = "2", departure = "2026-11-21T12:00"), "new")
+        val ledger = Actions.replace(
+            Ledger(trips = listOf(portland), reservations = listOf(older, newer)),
+            older.reservationId,
+            newer.reservationId,
+        )
+
+        val rows = SheetPages.of(ledger, today, places).single { it.title == "Portland" }.rows
+
+        assertEquals(listOf("UA 2 SFO→NRT"), rows.map { it.first() }.filter { it.startsWith("UA") })
+    }
 }
