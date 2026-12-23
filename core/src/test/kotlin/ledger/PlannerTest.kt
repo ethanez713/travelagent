@@ -133,4 +133,18 @@ class PlannerTest {
         val both = ledger.copy(trips = listOf(open, closed))
         assertEquals(closed.id, Planner.propose(duringClosed, both.trips, both, cities)?.id)
     }
+
+    @Test
+    fun `a booking inside the days your flights extend a planned trip to is proposed it`() {
+        val planned = trip(name = "Denver", start = "2026-11-03", end = "2026-11-08")
+        val returning = reservation(
+            flight(from = "Denver (DEN)", to = "Chicago O'Hare (ORD)",
+                departure = "2026-11-14T08:00", number = "9", confirmation = "BACK"),
+            "back",
+        ).copy(tripId = planned.id, filing = Filing.FILED)
+        val stay = reservation(lodging(checkIn = "2026-11-11", checkOut = "2026-11-14"), "stay")
+        val ledger = Ledger(trips = listOf(planned), reservations = listOf(returning))
+
+        assertEquals(planned.id, Planner.propose(stay, ledger.trips, ledger, cities)?.id)
+    }
 }

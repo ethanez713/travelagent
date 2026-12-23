@@ -33,7 +33,6 @@ object Planner {
     private data class Window(val candidate: ClosedRange<LocalDate>, val real: ClosedRange<LocalDate>)
 
     private fun tripWindow(trip: Trip, ledger: Ledger, cities: Cities): Window? {
-        trip.plannedSpan?.let { return Window(it, it) }
         val members = ledger.reservations.filter { it.tripId == trip.id && it.filing == Filing.FILED }
         val dates = TripDates.of(trip, members, cities)
         val start = dates.start
