@@ -84,7 +84,9 @@ object Actions {
         )
     }
 
+    /** Accepting twice keeps one trip: a second tap can land before the first is on screen. */
     fun acceptSuggestion(ledger: Ledger, suggestion: TripClusterer.Suggestion, name: String? = null): Ledger {
+        if (ledger.trips.any { it.id == suggestion.trip.id }) return ledger
         val kept = name?.trim()?.takeIf { it.isNotEmpty() } ?: suggestion.trip.name
         val trip = suggestion.trip.copy(name = kept, suggested = false)
         val ids = suggestion.members.map { it.reservationId }.toSet()

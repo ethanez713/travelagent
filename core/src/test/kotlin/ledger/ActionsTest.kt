@@ -209,6 +209,7 @@ class ActionsTest {
         assertEquals(kept.trips.single().id, kept.reservations.single().tripId)
         assertFalse(kept.reservations.single().loose)
         assertEquals("2026-11 Portland", Actions.acceptSuggestion(ledger, suggestion).trips.single().name)
+        assertEquals(kept, Actions.acceptSuggestion(kept, suggestion), "a second tap adds no second trip")
     }
 
     @Test
