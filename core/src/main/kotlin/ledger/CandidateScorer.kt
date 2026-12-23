@@ -34,19 +34,25 @@ object CandidateScorer {
     /** Tuned against a real mailbox to land near twenty stub rows a week. */
     const val THRESHOLD = 4
 
-    private val BOOKING_WORDS = Regex(
-        """\b(itinerary|boarding\s?pass|e-?ticket|reservation|confirmation|confirmed|booking|
-           |check-?in|check-?out|receipt)\b""".trimMargin(), RegexOption.IGNORE_CASE)
+    private val BOOKING_WORDS = anyWord(
+        "itinerary", """boarding\s?pass""", "e-?ticket", "reservation", "confirmation", "confirmed",
+        "booking", "check-?in", "check-?out", "receipt",
+    )
 
-    private val TRAVEL_NOUNS = Regex(
-        """\b(flight|airline|airport|terminal|gate|train|rail|platform|coach|ferry|cruise|
-           |hotel|hostel|apartment|room|stay|night|lodging|rental\s?car|pick-?up|drop-?off)\b"""
-            .trimMargin(), RegexOption.IGNORE_CASE)
+    private val TRAVEL_NOUNS = anyWord(
+        "flight", "airline", "airport", "terminal", "gate", "train", "rail", "platform", "coach",
+        "ferry", "cruise", "hotel", "hostel", "apartment", "room", "stay", "night", "lodging",
+        """rental\s?car""", "pick-?up", "drop-?off",
+    )
 
-    private val MARKETING = Regex(
-        """\b(sale|deal|% ?off|save up to|fare alert|earn|points expire|newsletter|unsubscribe
-           |from only|starting at|last chance|limited time|promo|survey|review your)\b"""
-            .trimMargin(), RegexOption.IGNORE_CASE)
+    private val MARKETING = anyWord(
+        "sale", "deal", "% ?off", "save up to", "fare alert", "earn", "points expire", "newsletter",
+        "unsubscribe", "from only", "starting at", "last chance", "limited time", "promo", "survey",
+        "review your",
+    )
+
+    private fun anyWord(vararg patterns: String) =
+        Regex(patterns.joinToString("|", prefix = """\b(?:""", postfix = """)\b"""), RegexOption.IGNORE_CASE)
 
     /**
      * A booking reference stated next to its own label, not any code-shaped token.

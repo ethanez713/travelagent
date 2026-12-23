@@ -120,4 +120,13 @@ class CandidateScorerTest {
     fun `a receipt from a sender not known for travel is not a candidate on its subject alone`() {
         assertFalse(verdict(subject = "Your receipt from Blue Bottle", domain = "squareup.com").isCandidate)
     }
+
+    @Test
+    fun `every listed word counts, wherever it sits in the list`() {
+        fun reasons(subject: String) = verdict(subject = subject).reasons
+        assertEquals(listOf("+4 subject names a booking and a travel noun"), reasons("Your hotel booking"))
+        assertEquals(listOf("+2 subject names a booking"), reasons("Time to check-in"))
+        assertEquals(listOf("-3 subject reads as marketing"), reasons("Unsubscribe any time"))
+        assertEquals(listOf("-3 subject reads as marketing"), reasons("Lisbon from only \$99"))
+    }
 }
