@@ -12,27 +12,34 @@ import ledger.ReservationType
  * location, and `TZID` carries a real IANA zone, which L1 cannot recover from an ISO offset.
  *
  * What it does not carry is a typed reservation: the kind of booking has to be read out of
- * free text, so every row lands `review` by construction rather than by accident — the same
- * rule S6 applies to calendar events.
+ * free text, so every row lands `review` by construction rather than by accident.
  */
 object CalendarInvites : ExtractionLayer {
 
     override val name = "L2"
 
+    /**
+     * Words that name a kind of booking. `platform`, `coach` and `stay` are left out: they are
+     * as common in a work invite, and a wrong leg changes a trip's dates.
+     */
     private val TYPE_HINTS = listOf(
-        ReservationType.FLIGHT to Regex("""\bflight\b|\bboarding\b|\bairlines?\b""", RegexOption.IGNORE_CASE),
-        ReservationType.LODGING to Regex("""\bhotel\b|\bcheck[- ]?in\b|\bstay\b|\blodging\b|\bhostel\b""", RegexOption.IGNORE_CASE),
-        ReservationType.RAIL to Regex("""\btrain\b|\brail\b|\bplatform\b""", RegexOption.IGNORE_CASE),
-        ReservationType.BUS to Regex("""\bbus\b|\bcoach\b""", RegexOption.IGNORE_CASE),
+        ReservationType.FLIGHT to Regex("""\bflight\b|\bboarding pass\b|\bairlines?\b""", RegexOption.IGNORE_CASE),
+        ReservationType.LODGING to Regex("""\bhotel\b|\bcheck[- ]?in\b|\blodging\b|\bhostel\b""", RegexOption.IGNORE_CASE),
+        ReservationType.RAIL to Regex("""\btrain\b|\brail\b""", RegexOption.IGNORE_CASE),
+        ReservationType.BUS to Regex("""\bbus\b""", RegexOption.IGNORE_CASE),
         ReservationType.FERRY to Regex("""\bferry\b|\bcruise\b""", RegexOption.IGNORE_CASE),
         ReservationType.CAR to Regex("""\bcar rental\b|\brental car\b|\bpick[- ]?up\b""", RegexOption.IGNORE_CASE),
-        ReservationType.DINING to Regex("""\btable\b|\brestaurant\b|\bdinner\b|\blunch\b""", RegexOption.IGNORE_CASE),
+        ReservationType.DINING to Regex("""\btable for\b|\brestaurant\b|\bdinner\b|\blunch\b""", RegexOption.IGNORE_CASE),
     )
 
-    /** Only an explicitly labelled reference is taken; an unlabelled code is a guess. */
+    /**
+     * Only an explicitly labelled reference is taken; an unlabelled code is a guess. It has a
+     * digit or is six capitals, because `Hotel reservation: Harborview` labels a name, and a
+     * name taken for a reference makes every stay there one booking.
+     */
     private val CONFIRMATION = Regex(
-        """(?:confirmation|booking reference|booking ref|reservation)\s*(?:number|code|no\.?|#)?\s*[:#]\s*([A-Za-z0-9][A-Za-z0-9-]{3,})""",
-        RegexOption.IGNORE_CASE,
+        """(?i:confirmation|booking reference|booking ref|reservation)\s*(?i:number|code|no\.?|#)?\s*[:#]\s*""" +
+            """((?=[A-Za-z-]*\d)[A-Za-z0-9][A-Za-z0-9-]{3,}|[A-Z]{6}\b)""",
     )
 
     override fun claimedBy(document: MimeDocument) =
@@ -50,20 +57,20 @@ object CalendarInvites : ExtractionLayer {
         if (start == null && summary == null) return null
 
         val description = event.text("DESCRIPTION").orEmpty()
-        val haystack = "${summary.orEmpty()} $description"
 
         return ParsedReservation(
-            type = TYPE_HINTS.firstOrNull { it.second.containsMatchIn(haystack) }?.first
-                ?: ReservationType.OTHER,
-            bookingStatus = if (event.text("STATUS").equals("CANCELLED", ignoreCase = true))
-                BookingStatus.CANCELLED else BookingStatus.CONFIRMED,
+            type = summary?.let(::typeNamedIn) ?: typeNamedIn(description) ?: ReservationType.OTHER,
+            bookingStatus = if (event.isCancelled) BookingStatus.CANCELLED else BookingStatus.CONFIRMED,
             title = summary ?: "Calendar invitation",
-            confirmation = CONFIRMATION.find(haystack)?.groupValues?.get(1),
+            confirmation = CONFIRMATION.find("${summary.orEmpty()} $description")?.groupValues?.get(1),
             start = start,
-            end = ICalendar.time(event.property("DTEND")),
+            end = ICalendar.end(event, start),
             fromName = event.text("LOCATION"),
             externalId = event.text("UID"),
             parseConfidence = ParseConfidence.REVIEW,
         )
     }
+
+    private fun typeNamedIn(text: String): ReservationType? =
+        TYPE_HINTS.firstOrNull { (_, words) -> words.containsMatchIn(text) }?.first
 }

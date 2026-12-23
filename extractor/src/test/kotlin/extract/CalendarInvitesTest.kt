@@ -8,6 +8,7 @@ import ledger.ReservationType
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class CalendarInvitesTest {
@@ -80,6 +81,36 @@ class CalendarInvitesTest {
 
     @Test
     fun `L1 markup still wins over a calendar attachment in the same message`() {
-        assertEquals("L1", Fixtures.extract("flight-with-pdf-attachment.eml").layer)
+        val both = Fixtures.mail(
+            type = "multipart/mixed; boundary=b",
+            body = "--b\r\nContent-Type: text/html\r\n\r\n" + Fixtures.document("united-flight-jsonld.eml").htmlParts.single() +
+                "\r\n--b\r\nContent-Type: text/calendar\r\n\r\n" + invite("Flight to Tokyo") + "\r\n--b--",
+        )
+        assertEquals(1, both.calendarParts.size)
+        assertEquals("L1", ExtractorChain.standard().run(both).layer)
     }
+
+    @Test
+    fun `a work invite is not travel because of one loose word`() {
+        assertEquals(ReservationType.OTHER, invited("Data platform sync").type)
+        assertEquals(ReservationType.OTHER, invited("Career coach call").type)
+    }
+
+    @Test
+    fun `the summary names the kind of booking before the description does`() {
+        assertEquals(ReservationType.RAIL, invited("Train to Seattle", "Your flight credit is unaffected").type)
+    }
+
+    @Test
+    fun `a labelled name is not a reference, so two stays do not share a key`() {
+        assertNull(invited("Hotel reservation: Harborview Seattle").confirmation)
+        assertNull(invited("Hotel", "View confirmation: https://example.com/x").confirmation)
+        assertEquals("QXKZPT", invited("Hotel", "Confirmation: QXKZPT").confirmation)
+    }
+
+    private fun invited(summary: String, description: String = "") =
+        Fixtures.read(Fixtures.mail(type = "text/calendar; charset=utf-8", body = invite(summary, description))).single()
+
+    private fun invite(summary: String, description: String = "") = "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\n" +
+        "DTSTART:20261001T090000\r\nSUMMARY:$summary\r\nDESCRIPTION:$description\r\nEND:VEVENT\r\nEND:VCALENDAR"
 }

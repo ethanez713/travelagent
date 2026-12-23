@@ -2,8 +2,10 @@ package extract
 
 import ledger.Precision
 import ledger.WallTime
+import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 data class ICalProperty(
@@ -12,7 +14,13 @@ data class ICalProperty(
     val value: String,
 )
 
-data class VEvent(val properties: List<ICalProperty>) {
+data class VEvent(
+    val properties: List<ICalProperty>,
+    /** The calendar carrying it withdraws it (`METHOD:CANCEL`). */
+    private val withdrawn: Boolean = false,
+) {
+    val isCancelled: Boolean get() = withdrawn || text("STATUS").equals("CANCELLED", ignoreCase = true)
+
     fun property(name: String): ICalProperty? =
         properties.firstOrNull { it.name.equals(name, ignoreCase = true) }
 
@@ -27,17 +35,23 @@ data class VEvent(val properties: List<ICalProperty>) {
 object ICalendar {
 
     private val DATE = DateTimeFormatter.ofPattern("yyyyMMdd")
-    private val DATE_TIME = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss")
+    private val DATE_TIME = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmm[ss]")
 
     fun events(content: String): List<VEvent> {
         val events = mutableListOf<VEvent>()
+        val lines = unfold(content)
+        val withdrawn = lines.any { it.equals("METHOD:CANCEL", ignoreCase = true) }
         var current: MutableList<ICalProperty>? = null
+        // A VALARM inside an event has a DESCRIPTION and DURATION of its own.
+        var nested: String? = null
 
-        for (line in unfold(content)) {
+        for (line in lines) {
             when {
+                nested != null -> if (line.equals("END:$nested", ignoreCase = true)) nested = null
+                current != null && line.startsWith("BEGIN:", ignoreCase = true) -> nested = line.substring(6)
                 line.equals("BEGIN:VEVENT", ignoreCase = true) -> current = mutableListOf()
                 line.equals("END:VEVENT", ignoreCase = true) -> {
-                    current?.let { events += VEvent(it) }
+                    current?.let { events += VEvent(it, withdrawn) }
                     current = null
                 }
                 else -> current?.let { properties -> parse(line)?.let { properties += it } }
@@ -121,13 +135,21 @@ object ICalendar {
         return out.toString()
     }
 
+    /** `DTEND`, or [start] plus `DURATION` when the event states that instead. */
+    fun end(event: VEvent, start: WallTime?): WallTime? = time(event.property("DTEND"))
+        ?: event.text("DURATION")?.let { stated ->
+            runCatching { Duration.parse(stated.trim()) }.getOrNull()
+                ?.let { length -> start?.copy(value = start.value.plus(length)) }
+        }
+
     /**
-     * `TZID` is the one place in this whole pipeline that hands over a real IANA zone name, so a
-     * calendar-derived time is better specified than anything L1 recovers from an ISO offset.
+     * `TZID` is usually a real IANA zone name, so a calendar-derived time is better specified
+     * than anything L1 recovers from an ISO offset. Outlook writes Windows names such as
+     * `Eastern Standard Time`, which name no zone here.
      */
     fun time(property: ICalProperty?): WallTime? {
         val raw = property?.value?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-        val zone = property.parameters["TZID"]?.takeIf { it.isNotBlank() }
+        val zone = property.parameters["TZID"]?.takeIf { it in ZoneId.getAvailableZoneIds() }
 
         if (property.parameters["VALUE"].equals("DATE", ignoreCase = true) || raw.length == 8) {
             return runCatching { WallTime.date(LocalDate.parse(raw, DATE), zone) }.getOrNull()
