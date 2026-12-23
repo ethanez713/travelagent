@@ -47,6 +47,14 @@ class ActionsEditTest {
     }
 
     @Test
+    fun `filing one booking onto a suggested trip stores the trip it names`() {
+        val suggested = Trip("2026-11 Narita", LocalDate.parse("2026-11-03"), suggested = true)
+        val filed = Actions.addTo(ledger, suggested, listOf(booking.reservationId))
+        assertEquals(suggested.copy(suggested = false), filed.trips.single())
+        assertEquals(suggested.id, filed.reservations.single().tripId)
+    }
+
+    @Test
     fun `a leg may land before it left by the clock, and across the date line by the date`() {
         fun wrong(type: ReservationType, start: String, end: String) = endsBeforeStart(
             type, WallTime.dateTime(LocalDateTime.parse(start)), WallTime.dateTime(LocalDateTime.parse(end)),

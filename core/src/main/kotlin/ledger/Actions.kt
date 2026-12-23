@@ -64,9 +64,10 @@ object Actions {
             if (r.reservationId == resId) r.copy(tripId = tripId, filing = Filing.FILED, loose = false) else r
         })
 
-    /** Files onto a trip shown on screen. A booking makes a draft a trip, and a holiday's draft is not stored until then. */
+    /** Files onto a trip shown on screen, storing it when it is a holiday's draft or a suggestion. A booking makes a draft a trip. */
     fun addTo(ledger: Ledger, trip: Trip, resIds: List<String>): Ledger {
-        val ready = if (trip.draft) planDraft(ledger, ledger.trips.find { it.id == trip.id } ?: trip) else ledger
+        val stored = ledger.trips.find { it.id == trip.id }
+        val ready = planDraft(ledger, stored ?: trip.copy(suggested = false))
         return resIds.fold(ready) { next, id -> file(next, id, trip.id) }
     }
 
