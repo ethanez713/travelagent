@@ -2,7 +2,6 @@ package extract.rules
 
 import extract.MimeDocument
 import extract.TextDates
-import ledger.BookingStatus
 import ledger.ParseConfidence
 import ledger.ParsedReservation
 import ledger.Precision
@@ -32,19 +31,20 @@ object UnitedRule : VendorRule {
     override val provider = "United"
 
     private val LEG = Regex("""^Flight\s+\d+\s+of\s+\d+\s+([A-Z]{2})\s?(\d{1,4})$""", RegexOption.IGNORE_CASE)
-    private val CONFIRMATION = Regex("""Confirmation\s+(?:Number|Code)?\s*:?\s*\n?\s*([A-Z0-9]{6})\b""",
-        setOf(RegexOption.IGNORE_CASE, RegexOption.MULTILINE))
+    private val CONFIRMATION = Regex("""(?i:Confirmation)\s*(?i:Number|Code)?\s*:?\s*([A-Z0-9]{6})\b""")
     private val AIRPORT = Regex("""\(([A-Z]{3})\)\s*$""")
 
-    /** A refund quotes the confirmation and lists no leg. */
-    private val INFORMATIONAL = Regex("""refund|receipt for refund|mileageplus|account information""", RegexOption.IGNORE_CASE)
+    /** Claimed on its subject too, so a receipt whose legs stop matching is reported as broken. */
+    private val RECEIPT = Regex("""eTicket Itinerary and Receipt""", RegexOption.IGNORE_CASE)
+
+    private val INFORMATIONAL = Regex("""mileageplus|account information""", RegexOption.IGNORE_CASE)
 
     override fun isInformational(document: MimeDocument) =
         document.subjectMatches(INFORMATIONAL)
 
     override fun claims(document: MimeDocument) =
         document.fromDomainEndsWith("united.com") &&
-            document.plainText().lines().any { LEG.matches(it.trim()) }
+            (document.subjectMatches(RECEIPT) || document.plainText().lines().any(LEG::matches))
 
     /** `eTicket Itinerary and Receipt for Confirmation AT73QE` */
     private val SUBJECT_CONFIRMATION = Regex("""Confirmation\s+([A-Z0-9]{6})\b""")
@@ -59,7 +59,7 @@ object UnitedRule : VendorRule {
          */
         val confirmation = CONFIRMATION.find(text)?.groupValues?.get(1)
             ?: SUBJECT_CONFIRMATION.find(document.subject.orEmpty())?.groupValues?.get(1)
-        val status = if (cancelled(document.subject)) BookingStatus.CANCELLED else BookingStatus.CONFIRMED
+        val status = document.subjectStatus()
         val lines = text.lines().map { it.trim() }.filter { it.isNotEmpty() }
 
         return lines.mapIndexedNotNull { index, line ->

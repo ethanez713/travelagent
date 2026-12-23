@@ -43,11 +43,15 @@ object DateText {
     }
 
     private fun resolve(year: String, month: Int, day: Int, today: LocalDate): LocalDate? = when (year.length) {
-        0 -> (today.year..today.year + LONGEST_LEAP_GAP)
-            .firstNotNullOfOrNull { next -> dateOf(next, month, day)?.takeIf { it >= today } }
+        0 -> nextOccurrence(month, day, today)
         2 -> dateOf(2000 + year.toInt(), month, day)
         else -> dateOf(year.toInt(), month, day)
     }
+
+    /** The first such day on or after [from], or null for one no year has. */
+    fun nextOccurrence(month: Int, day: Int, from: LocalDate): LocalDate? =
+        (from.year..from.year + LONGEST_LEAP_GAP)
+            .firstNotNullOfOrNull { year -> dateOf(year, month, day)?.takeIf { it >= from } }
 
     /** Null for a day the month does not have, rather than the nearest one it does. */
     private fun dateOf(year: Int, month: Int, day: Int): LocalDate? =

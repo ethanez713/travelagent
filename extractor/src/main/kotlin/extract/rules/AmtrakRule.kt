@@ -9,6 +9,7 @@ import ledger.Precision
 import ledger.ReservationType
 import ledger.WallTime
 import java.time.LocalDateTime
+import java.time.ZoneId
 
 /**
  * Amtrak states each leg on one line in a fixed shape:
@@ -24,10 +25,11 @@ object AmtrakRule : VendorRule {
 
     override val provider = "Amtrak"
 
-    private val RESERVATION = Regex("""Reservation\s+Number\s*[-–:]?\s*([A-Z0-9]{5,8})\b""", RegexOption.IGNORE_CASE)
+    private val RESERVATION = Regex("""(?i:Reservation\s+Number)\s*[-–:]?\s*([A-Z0-9]{5,8})\b""")
 
+    /** Read with line breaks flattened, because a forward wraps the line; the guard keeps it to one leg. */
     private val LEG = Regex(
-        """TRAIN\s+(\d{1,4})\s*:\s*(.+?)\s+to\s+(.+?)\s*\((?:One-Way|Round-Trip)\)\s*""" +
+        """TRAIN (\d{1,4})\s*: ((?:(?!TRAIN \d).)+?) to ((?:(?!TRAIN \d).)+?)\s*\((?:One-Way|Round-Trip)\)\s*""" +
             """Depart\s+(\d{1,2}:\d{2}\s*[AaPp][Mm])\s*,\s*[A-Za-z]+\s*,\s*([A-Za-z]+\s+\d{1,2},?\s+\d{4})""",
         RegexOption.IGNORE_CASE,
     )
@@ -37,12 +39,16 @@ object AmtrakRule : VendorRule {
      * `Reservation # 4A2F1C for Train 453 to CHI - Your train will depart from Track 12.`
      */
     private val BOARDING = Regex(
-        """Reservation\s*#\s*([A-Z0-9]{5,8})\s+for\s+Train\s+(\d{1,4})\s+to\s+([A-Z]{3})\b""",
-        RegexOption.IGNORE_CASE,
+        """(?i:Reservation)\s*#\s*([A-Z0-9]{5,8})\s+(?i:for\s+Train)\s+(\d{1,4})\s+(?i:to)\s+([A-Z]{3})\b""",
     )
 
-    /** A refund, a delay alert and a service notice all quote the reservation number. */
-    private val INFORMATIONAL = Regex("""refund|delay|delayed|trip alert|important information|terms|your code|reward trip""", RegexOption.IGNORE_CASE)
+    private val LINE_BREAKS = Regex("""\s+""")
+
+    /** Amtrak's home zone. The notice's own header is stamped in whatever zone its mailer runs in. */
+    private val EASTERN = ZoneId.of("America/New_York")
+
+    /** A delay alert and a service notice all quote the reservation number. */
+    private val INFORMATIONAL = Regex("""delay|trip alert|important information|terms|your code|reward trip""", RegexOption.IGNORE_CASE)
 
     override fun isInformational(document: MimeDocument) =
         document.subjectMatches(INFORMATIONAL)
@@ -56,7 +62,7 @@ object AmtrakRule : VendorRule {
     override fun extract(document: MimeDocument): List<ParsedReservation> {
         val text = document.plainText()
         val confirmation = RESERVATION.find(text)?.groupValues?.get(1)
-        val status = if (cancelled(document.subject)) BookingStatus.CANCELLED else BookingStatus.CONFIRMED
+        val status = document.subjectStatus()
 
         val legs = fromReceipt(text, confirmation, status)
         return legs.ifEmpty { fromBoardingNotice(document, text, status) }
@@ -67,8 +73,7 @@ object AmtrakRule : VendorRule {
      * else — no date anywhere in the message. The date evidence is the message itself: a
      * boarding notice is sent as the train is about to leave, so its own timestamp is the day
      * of travel. That is an inference and the row says so by landing `review` with `date`
-     * precision, and the ±1 day used to attach a reservation to a trip absorbs a notice sent
-     * the evening before.
+     * precision.
      */
     private fun fromBoardingNotice(
         document: MimeDocument,
@@ -76,7 +81,7 @@ object AmtrakRule : VendorRule {
         status: BookingStatus,
     ): List<ParsedReservation> {
         val match = BOARDING.find(text) ?: return emptyList()
-        val sentOn = document.date?.atZone(java.time.ZoneOffset.UTC)?.toLocalDate() ?: return emptyList()
+        val sentOn = document.date?.atZone(EASTERN)?.toLocalDate() ?: return emptyList()
         val (reference, number, destination) = match.destructured
 
         return listOf(
@@ -99,7 +104,7 @@ object AmtrakRule : VendorRule {
         confirmation: String?,
         status: BookingStatus,
     ): List<ParsedReservation> {
-        return LEG.findAll(text).mapNotNull { match ->
+        return LEG.findAll(text.replace(LINE_BREAKS, " ")).mapNotNull { match ->
             val (number, from, to, clock, day) = match.destructured
             val date = TextDates.date(day) ?: return@mapNotNull null
             val time = TextDates.time(clock) ?: return@mapNotNull null

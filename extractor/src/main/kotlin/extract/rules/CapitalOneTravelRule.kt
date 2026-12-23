@@ -2,7 +2,6 @@ package extract.rules
 
 import extract.MimeDocument
 import extract.TextDates
-import ledger.BookingStatus
 import ledger.ParseConfidence
 import ledger.ParsedReservation
 import ledger.Precision
@@ -41,11 +40,14 @@ object CapitalOneTravelRule : VendorRule {
     override val provider = "Capital One Travel"
 
     private val DIRECTION = Regex("""^(?:Outbound|Return)\s+to\s+(.+)$""", RegexOption.IGNORE_CASE)
-    private val SERVICE = Regex("""^(.+?)\s+-\s+([A-Z]{2})\s?(\d{1,4})$""")
+    private val SERVICE = Regex("""^(.+?)\s+-\s+([A-Z][A-Z0-9]|[0-9][A-Z])\s?(\d{1,4})$""")
     private val AIRPORT = Regex("""^([A-Z]{3})$""")
     private val CLOCK_LINE = Regex("""^\d{1,2}:\d{2}\s*[ap]\.?\s*m\.?$""", RegexOption.IGNORE_CASE)
     private val AGENCY_CODE = Regex("""Capital One Travel confirmation code\s*:\s*([A-Z0-9-]{4,})""",
         RegexOption.IGNORE_CASE)
+
+    /** Claimed on its subject too, so a booking whose blocks stop matching is reported as broken. */
+    private val BOOKING = Regex("""View your flight details""", RegexOption.IGNORE_CASE)
 
     /** Post-booking notices repeat the reference. */
     private val INFORMATIONAL = Regex("""receipt|price drop|reminder""", RegexOption.IGNORE_CASE)
@@ -55,13 +57,13 @@ object CapitalOneTravelRule : VendorRule {
 
     override fun claims(document: MimeDocument): Boolean {
         if (!document.fromDomainEndsWith("capitalonebooking.com", "capitalonetravel.com")) return false
-        return document.plainText().lines().any { DIRECTION.matches(it.trim()) }
+        return document.subjectMatches(BOOKING) || document.plainText().lines().any(DIRECTION::matches)
     }
 
     override fun extract(document: MimeDocument): List<ParsedReservation> {
         val text = document.plainText()
         val lines = text.lines().map { it.trim() }.filter { it.isNotEmpty() }
-        val status = if (cancelled(document.subject)) BookingStatus.CANCELLED else BookingStatus.CONFIRMED
+        val status = document.subjectStatus()
         val reference = airlineReference(lines) ?: AGENCY_CODE.find(text)?.groupValues?.get(1)
 
         return lines.mapIndexedNotNull { index, line ->
@@ -87,7 +89,12 @@ object CapitalOneTravelRule : VendorRule {
                 serviceNumber = number,
                 confirmation = reference,
                 start = WallTime(LocalDateTime.of(date, times[0]), Precision.DATETIME, null),
-                end = times.getOrNull(1)?.let { WallTime(LocalDateTime.of(date, it), Precision.DATETIME, null) },
+                end = times.getOrNull(1)?.let { clock ->
+                    WallTime(
+                        TextDates.arrival(date.atTime(times[0]), clock, codes.getOrNull(0), codes.getOrNull(1)),
+                        Precision.DATETIME,
+                    )
+                },
                 fromName = codes.getOrNull(0),
                 toName = codes.getOrNull(1),
                 parseConfidence = ParseConfidence.REVIEW,

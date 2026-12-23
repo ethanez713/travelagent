@@ -5,6 +5,8 @@ import ledger.NaturalKey
 import ledger.ParseConfidence
 import ledger.Precision
 import ledger.ReservationType
+import java.time.LocalDateTime
+import java.time.LocalTime
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -100,12 +102,16 @@ class VendorRulesTest {
 
     @Test
     fun `vendor markup still wins over a vendor rule`() {
-        assertEquals("L1", Fixtures.extract("united-flight-jsonld.eml").layer)
+        val markup = Fixtures.document("united-flight-jsonld.eml")
+        val both = markup.copy(textParts = Fixtures.document("flight-united-receipt.eml").textParts)
+        assertTrue(extract.rules.UnitedRule.claims(both))
+        assertEquals("L1", ExtractorChain.standard().run(both).layer)
     }
 
     @Test
     fun `a rule does not claim another vendor's mail`() {
-        assertTrue(Fixtures.extract("marketing-no-markup.eml").isEmpty)
+        val receipt = Fixtures.document("rail-amtrak-receipt.eml")
+        assertTrue(Fixtures.read(receipt.copy(from = "noreply@ifly.southwest.com")).isEmpty())
     }
 }
 
@@ -240,8 +246,9 @@ class MoreVendorRulesTest {
 
     @Test
     fun `a receipt is preferred over a boarding notice when both could match`() {
-        val legs = Fixtures.reservations("rail-amtrak-receipt.eml")
-        assertEquals(2, legs.size, "the receipt states both legs; the notice would state one")
+        val receipt = Fixtures.document("rail-amtrak-receipt.eml")
+        val both = receipt.copy(textParts = receipt.textParts.map { "$it\nReservation # 4A2F1C for Train 453 to CHI" })
+        assertEquals(2, Fixtures.read(both).size, "the receipt states both legs; the notice would state one")
     }
 
     @Test
@@ -280,5 +287,111 @@ class MoreVendorRulesTest {
         assertEquals("DEN", car.fromName)
         assertEquals("EGE", car.toName)
         assertEquals("68667349546258", car.confirmation)
+    }
+
+    private fun amtrak(body: String, subject: String = "Boarding Details", date: String = "Mon, 03 Aug 2026 20:40:00 +0000") =
+        Fixtures.mail(body, from = "alerts@amtrak.com", subject = subject, date = date)
+
+    private val leg = "Reservation Number - 4A2F1C\nTRAIN 453: New York, NY to Chicago, IL (One-Way) " +
+        "Depart 5:47 PM, Monday, August 3, 2026"
+
+    @Test
+    fun `an evening boarding notice is for that evening's train`() {
+        val notice = amtrak("Reservation # 4A2F1C for Train 453 to CHI", date = "Tue, 04 Aug 2026 00:40:00 +0000")
+        assertEquals("2026-08-03", Fixtures.read(notice).single().start!!.render())
+    }
+
+    @Test
+    fun `a cancellation is one whichever word the subject uses`() {
+        fun status(subject: String) = Fixtures.read(amtrak(leg, subject)).single().bookingStatus
+        assertEquals(BookingStatus.CANCELLED, status("Amtrak: Cancellation confirmation"))
+        assertEquals(BookingStatus.CANCELLED, status("Your trip was canceled"))
+        assertEquals(BookingStatus.CONFIRMED, status("Your trip, with free cancellation"))
+        assertEquals(BookingStatus.CONFIRMED, status("Your trip and our cancellation policy"))
+    }
+
+    @Test
+    fun `a refund that repeats the itinerary does not confirm it again`() {
+        assertTrue(Fixtures.read(amtrak(leg, "Amtrak: Refund Receipt")).isEmpty())
+        assertEquals(BookingStatus.CANCELLED,
+            Fixtures.read(amtrak(leg, "Amtrak: Cancelled, refund issued")).single().bookingStatus)
+    }
+
+    @Test
+    fun `prose after a label is not a reference`() {
+        val receipt = Fixtures.document("flight-united-receipt-body-less.eml")
+        val chatty = receipt.copy(textParts = receipt.textParts.map { "Bring your confirmation please\n$it" })
+        assertEquals(Fixtures.read(receipt).map { it.confirmation }, Fixtures.read(chatty).map { it.confirmation })
+    }
+
+    @Test
+    fun `an overnight flight lands the next day`() {
+        fun landing(name: String, vararg changes: Pair<String, String>): String {
+            val document = Fixtures.document(name)
+            val text = changes.fold(document.textParts.single()) { text, (old, new) ->
+                assertTrue(old in text, "$old is not in $name")
+                text.replace(old, new)
+            }
+            return Fixtures.read(document.copy(textParts = listOf(text))).first().end!!.render()
+        }
+        assertEquals("2026-08-24T07:25",
+            landing("flight-southwest-itinerary.eml", "10:55 AM" to "11:55 PM", "12:25 PM" to "07:25 AM"))
+        assertEquals("2026-03-06T05:05",
+            landing("flight-capitalone-travel.eml", "10:50 p.m." to "5:05 a.m."))
+    }
+
+    @Test
+    fun `an arrival clock behind the departure's is the same day when the zones explain it`() {
+        fun arrival(departs: String, clock: String, from: String, to: String) =
+            TextDates.arrival(LocalDateTime.parse(departs), LocalTime.parse(clock), from, to).toString()
+        assertEquals("2026-08-03T09:55", arrival("2026-08-03T10:00", "09:55", "ATL", "BHM"))
+        assertEquals("2026-08-03T10:00", arrival("2026-08-03T17:00", "10:00", "HND", "SFO"))
+        assertEquals("2026-08-04T21:30", arrival("2026-08-03T22:00", "21:30", "JFK", "DEL"))
+        assertEquals("2026-08-05T08:30", arrival("2026-08-03T22:30", "08:30", "LAX", "SYD"))
+    }
+
+    @Test
+    fun `an Avis renter's first name is not the confirmation`() {
+        val document = Fixtures.document("car-avis-confirmation.eml")
+        val named = document.copy(subject = document.subject!!.replace("ROBIN", "MICHAEL"))
+        assertEquals(Fixtures.read(document).single().confirmation, Fixtures.read(named).single().confirmation)
+    }
+
+    @Test
+    fun `a company suffix in the footer is not a drop-off airport`() {
+        fun dropOff(name: String, footer: String) = Fixtures.document(name).let { document ->
+            Fixtures.read(document.copy(textParts = document.textParts.map { it + "x ".repeat(100) + footer })).single().toName
+        }
+        assertEquals("DEN", dropOff("car-avis-confirmation.eml", "Avis Rent A Car System, LLC"))
+        assertEquals("EGE", dropOff("car-expedia-confirmation.eml", "Expedia, LLC"))
+    }
+
+    @Test
+    fun `a carrier code with a digit in it is a carrier`() {
+        val document = Fixtures.document("flight-capitalone-travel.eml")
+        val jetblue = document.copy(textParts = document.textParts.map { it.replaceFirst("United - UA", "JetBlue - B6") })
+        assertEquals(listOf("B6", "UA"), Fixtures.read(jetblue).map { it.carrierCode })
+    }
+
+    @Test
+    fun `a stay is dated by the check-in line that has a date`() {
+        val document = Fixtures.document("lodging-bookingcom-stay.eml")
+        val early = document.copy(textParts = document.textParts.map { "Online check-in opens soon\n$it" })
+        assertEquals("2026-09-12", Fixtures.read(early).single().start!!.render())
+    }
+
+    @Test
+    fun `a rule reads the HTML when the plain-text part is a stub`() {
+        val stay = Fixtures.document("lodging-bookingcom-stay.eml")
+        val html = stay.textParts.single().lines().joinToString("") { "<p>${it.replace(": ", ":&#160;")}</p>" }
+        val stub = stay.copy(htmlParts = listOf(html), textParts = listOf("View this email in a browser."))
+        assertEquals(Fixtures.read(stay), Fixtures.read(stub))
+    }
+
+    @Test
+    fun `a receipt whose legs no longer match is reported as a broken rule`() {
+        val receipt = Fixtures.document("flight-united-receipt.eml")
+        val changed = receipt.copy(textParts = receipt.textParts.map { it.replace("Flight 1 of 2", "Leg 1").replace("Flight 2 of 2", "Leg 2") })
+        assertEquals(listOf("United"), ExtractorChain.standard().run(changed).failures.map { it.detector })
     }
 }

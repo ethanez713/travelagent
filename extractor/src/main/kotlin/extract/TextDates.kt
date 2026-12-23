@@ -1,10 +1,12 @@
 package extract
 
+import ledger.PlaceDirectory
 import ledger.Precision
 import ledger.WallTime
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
+import java.time.ZoneId
 
 /**
  * Date and time shapes that appear in vendor prose. Every vendor rule needs these and none of
@@ -78,4 +80,21 @@ object TextDates {
             LocalDate.of(match.groupValues[3].toInt(), match.groupValues[1].toInt(), match.groupValues[2].toInt())
         }.getOrNull()
     }
+
+    /**
+     * When a leg that states only an arrival clock lands: the first day that puts the clock
+     * after the departure, each read in its own place's zone. Without both zones, a clock
+     * earlier than the departure's is taken for the next day.
+     */
+    fun arrival(departs: LocalDateTime, clock: LocalTime, from: String?, to: String?): LocalDateTime {
+        fun onDay(days: Long) = departs.toLocalDate().plusDays(days).atTime(clock)
+        val leavesIn = zoneOf(from)
+        val landsIn = zoneOf(to)
+        if (leavesIn == null || landsIn == null) return onDay(if (clock < departs.toLocalTime()) 1 else 0)
+        val departure = departs.atZone(leavesIn).toInstant()
+        return (0L..2L).map(::onDay).first { it.atZone(landsIn).toInstant() > departure }
+    }
+
+    private fun zoneOf(place: String?): ZoneId? =
+        PlaceDirectory.airports.resolve(place)?.timezone?.let(ZoneId::of)
 }

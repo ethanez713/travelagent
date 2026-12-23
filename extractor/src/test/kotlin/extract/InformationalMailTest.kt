@@ -13,13 +13,11 @@ import kotlin.test.assertTrue
  */
 class InformationalMailTest {
 
-    private fun chain(fixture: String) = ExtractorChain.phase1().run(Fixtures.document(fixture))
+    private fun chain(fixture: String) = ExtractorChain.standard().run(Fixtures.document(fixture))
 
     @Test
     fun `a refund quotes the reservation number and is not a broken rule`() {
-        val document = Fixtures.document("rail-amtrak-refund.eml")
-        assertTrue(AmtrakRule.claims(document), "the reference is there, so the rule does recognise it")
-        assertTrue(AmtrakRule.isInformational(document))
+        assertTrue(AmtrakRule.claims(Fixtures.document("rail-amtrak-refund.eml")))
         assertTrue(chain("rail-amtrak-refund.eml").failures.isEmpty())
     }
 

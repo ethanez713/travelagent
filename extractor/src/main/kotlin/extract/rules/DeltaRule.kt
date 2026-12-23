@@ -2,7 +2,7 @@ package extract.rules
 
 import extract.MimeDocument
 import extract.TextDates
-import ledger.BookingStatus
+import ledger.DateText
 import ledger.ParseConfidence
 import ledger.ParsedReservation
 import ledger.Precision
@@ -10,7 +10,6 @@ import ledger.ReservationType
 import ledger.WallTime
 import java.time.LocalDate
 import java.time.LocalDateTime
-import java.time.LocalTime
 
 /**
  * Delta's flight receipt prints each leg twice, and neither copy is complete:
@@ -36,6 +35,8 @@ object DeltaRule : VendorRule {
     override val provider = "Delta"
 
     private val CONFIRMATION = Regex("""Confirmation Number\s*:?\s*\n?\s*([A-Z0-9]{6})\b""")
+    /** Claimed on its subject too, so a receipt whose legs stop matching is reported as broken. */
+    private val RECEIPT = Regex("""Your Flight Receipt""", RegexOption.IGNORE_CASE)
     private val ITINERARY_DAY = Regex("""^[A-Z][a-z]{2},\s*(\d{1,2})([A-Z]{3})""")
     private val FLIGHT = Regex("""^DELTA\s+(\d{1,5})\*?$""")
     private val CLOCK = Regex("""^\d{1,2}:\d{2}\s*[AP]M$""", RegexOption.IGNORE_CASE)
@@ -43,12 +44,12 @@ object DeltaRule : VendorRule {
 
     override fun claims(document: MimeDocument) =
         document.fromDomainEndsWith("delta.com") &&
-            document.plainText().lines().any { FLIGHT.matches(it.trim()) }
+            (document.subjectMatches(RECEIPT) || document.plainText().lines().any(FLIGHT::matches))
 
     override fun extract(document: MimeDocument): List<ParsedReservation> {
         val text = document.plainText()
         val confirmation = CONFIRMATION.find(text)?.groupValues?.get(1)
-        val status = if (cancelled(document.subject)) BookingStatus.CANCELLED else BookingStatus.CONFIRMED
+        val status = document.subjectStatus()
         val routes = BAGGAGE_LEG.findAll(text).map { match ->
             val (day, month, year, from, to) = match.destructured
             val date = TextDates.monthNumber(month)?.let { runCatching { LocalDate.of(year.toInt(), it, day.toInt()) }.getOrNull() }
@@ -87,7 +88,7 @@ object DeltaRule : VendorRule {
                 serviceNumber = number,
                 confirmation = confirmation,
                 start = WallTime(LocalDateTime.of(on, departs), Precision.DATETIME, null),
-                end = WallTime(arrival(on, departs, arrives), Precision.DATETIME, null),
+                end = WallTime(TextDates.arrival(on.atTime(departs), arrives, from, to), Precision.DATETIME, null),
                 fromName = from,
                 toName = to,
                 parseConfidence = ParseConfidence.REVIEW,
@@ -100,12 +101,7 @@ object DeltaRule : VendorRule {
 
     /** The first such date on or after the receipt was sent: a receipt is for travel ahead. */
     private fun inferYear(document: MimeDocument, day: Int, month: Int): LocalDate? {
-        val sent = document.date?.atZone(java.time.ZoneOffset.UTC)?.toLocalDate() ?: return null
-        val thisYear = runCatching { LocalDate.of(sent.year, month, day) }.getOrNull() ?: return null
-        return if (thisYear < sent.minusDays(1)) thisYear.plusYears(1) else thisYear
+        val sent = document.sentAt?.toLocalDate() ?: return null
+        return DateText.nextOccurrence(month, day, from = sent.minusDays(1))
     }
-
-    /** An arrival clock earlier than the departure lands the next day. */
-    private fun arrival(on: LocalDate, departs: LocalTime, arrives: LocalTime): LocalDateTime =
-        LocalDateTime.of(if (arrives < departs) on.plusDays(1) else on, arrives)
 }

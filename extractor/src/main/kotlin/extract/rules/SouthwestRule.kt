@@ -2,6 +2,7 @@ package extract.rules
 
 import extract.MimeDocument
 import extract.TextDates
+import extract.subjectCancels
 import ledger.BookingStatus
 import ledger.ParseConfidence
 import ledger.ParsedReservation
@@ -10,6 +11,7 @@ import ledger.ReservationType
 import ledger.WallTime
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.LocalTime
 
 /**
  * Southwest lays a leg out as a column of one-value lines rather than a sentence:
@@ -26,9 +28,8 @@ import java.time.LocalDateTime
  * ```
  *
  * Nothing but adjacency relates a value to its label, and the real mail puts a blank line and
- * irregular spacing between every one of them. A single expression spanning the block is
- * therefore the wrong shape — it was written first and matched no real message. Scanning
- * labelled lines in order is immune to the whitespace and says what it is doing.
+ * irregular spacing between every one of them, so no single expression spanning the block
+ * matches. Scanning labelled lines in order is immune to the whitespace.
  */
 object SouthwestRule : VendorRule {
 
@@ -54,7 +55,7 @@ object SouthwestRule : VendorRule {
         val text = document.plainText()
         val confirmation = CONFIRMATION.find(text)?.groupValues?.get(1)
         val status = when {
-            cancelled(document.subject) -> BookingStatus.CANCELLED
+            document.subjectCancels -> BookingStatus.CANCELLED
             text.contains("You have canceled your reservation", ignoreCase = true) -> BookingStatus.CANCELLED
             else -> BookingStatus.CONFIRMED
         }
@@ -65,7 +66,7 @@ object SouthwestRule : VendorRule {
         var day: LocalDate? = null
         var carrier: String? = null
         var number: String? = null
-        var departure: Pair<String, java.time.LocalTime>? = null
+        var departure: Pair<String, LocalTime>? = null
 
         lines.forEachIndexed { index, line ->
             TRAVEL_DAY.find(line)?.let { day = TextDates.slashDate(it.groupValues[1]) }
@@ -96,7 +97,10 @@ object SouthwestRule : VendorRule {
                         serviceNumber = number,
                         confirmation = confirmation,
                         start = WallTime(LocalDateTime.of(on, from.second), Precision.DATETIME, null),
-                        end = WallTime(LocalDateTime.of(on, arrival.second), Precision.DATETIME, null),
+                        end = WallTime(
+                            TextDates.arrival(on.atTime(from.second), arrival.second, from.first, arrival.first),
+                            Precision.DATETIME,
+                        ),
                         fromName = from.first,
                         toName = arrival.first,
                         parseConfidence = ParseConfidence.REVIEW,
@@ -108,7 +112,7 @@ object SouthwestRule : VendorRule {
         return legs.distinct()
     }
 
-    private fun placeAndTime(line: String): Pair<String, java.time.LocalTime>? {
+    private fun placeAndTime(line: String): Pair<String, LocalTime>? {
         val match = PLACE_AND_TIME.find(line) ?: return null
         val time = TextDates.time(match.groupValues[2]) ?: return null
         return match.groupValues[1].uppercase() to time

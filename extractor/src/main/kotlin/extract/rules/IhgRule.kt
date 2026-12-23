@@ -2,7 +2,6 @@ package extract.rules
 
 import extract.MimeDocument
 import extract.TextDates
-import ledger.BookingStatus
 import ledger.ParseConfidence
 import ledger.ParsedReservation
 import ledger.ReservationType
@@ -45,7 +44,7 @@ object IhgRule : VendorRule {
         return listOf(
             ParsedReservation(
                 type = ReservationType.LODGING,
-                bookingStatus = if (cancelled(document.subject)) BookingStatus.CANCELLED else BookingStatus.CONFIRMED,
+                bookingStatus = document.subjectStatus(),
                 title = document.subject?.take(80) ?: "IHG stay",
                 provider = provider,
                 confirmation = CONFIRMATION.find(text)?.groupValues?.get(1),

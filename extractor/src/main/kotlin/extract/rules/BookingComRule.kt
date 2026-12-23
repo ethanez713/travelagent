@@ -2,7 +2,6 @@ package extract.rules
 
 import extract.MimeDocument
 import extract.TextDates
-import ledger.BookingStatus
 import ledger.ParseConfidence
 import ledger.ParsedReservation
 import ledger.ReservationType
@@ -32,7 +31,8 @@ object BookingComRule : VendorRule {
 
     private val CHECK_IN = Regex("""Check-?in\b[^\n]*""", RegexOption.IGNORE_CASE)
     private val CHECK_OUT = Regex("""Check-?out\b[^\n]*""", RegexOption.IGNORE_CASE)
-    private val PROPERTY = Regex("""(?:\[[^\]]*\]\s*)?(.+?)\s+is expecting you on""", RegexOption.IGNORE_CASE)
+    private const val EXPECTING = " is expecting you on"
+    private val LEADING_IMAGE = Regex("""^\[[^\]]*]\s*""")
     private val CITY = Regex("""Your booking in\s+(.+?)\s+is confirmed""", RegexOption.IGNORE_CASE)
 
     /** Host messages and payment notices quote the reference and state no stay. */
@@ -49,16 +49,20 @@ object BookingComRule : VendorRule {
 
     override fun extract(document: MimeDocument): List<ParsedReservation> {
         val text = document.plainText()
-        val checkIn = CHECK_IN.find(text)?.value?.let(TextDates::date) ?: return emptyList()
-        val checkOut = CHECK_OUT.find(text)?.value?.let(TextDates::date)
+        // "Online check-in opens soon" carries the label and no date.
+        val checkIn = CHECK_IN.findAll(text).firstNotNullOfOrNull { TextDates.date(it.value) } ?: return emptyList()
+        val checkOut = CHECK_OUT.findAll(text).firstNotNullOfOrNull { TextDates.date(it.value) }
 
-        val property = PROPERTY.find(text)?.groupValues?.get(1)?.trim()?.takeIf { it.isNotEmpty() }
+        val property = text.lineSequence().firstOrNull { it.contains(EXPECTING, ignoreCase = true) }
+            ?.let { line -> LEADING_IMAGE.replace(line, "") }
+            ?.let { line -> line.substring(0, line.indexOf(EXPECTING, ignoreCase = true).coerceAtLeast(0)).trim() }
+            ?.takeIf { it.isNotEmpty() }
         val city = CITY.find(text)?.groupValues?.get(1)?.trim()
 
         return listOf(
             ParsedReservation(
                 type = ReservationType.LODGING,
-                bookingStatus = if (cancelled(document.subject)) BookingStatus.CANCELLED else BookingStatus.CONFIRMED,
+                bookingStatus = document.subjectStatus(),
                 title = property ?: city?.let { "Stay in $it" } ?: "Booking.com stay",
                 provider = provider,
                 confirmation = CONFIRMATION.find(text)?.groupValues?.get(1),

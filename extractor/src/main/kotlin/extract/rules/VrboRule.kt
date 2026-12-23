@@ -2,11 +2,11 @@ package extract.rules
 
 import extract.MimeDocument
 import extract.TextDates
-import ledger.BookingStatus
 import ledger.ParseConfidence
 import ledger.ParsedReservation
 import ledger.ReservationType
 import ledger.WallTime
+import java.time.LocalDate
 
 /** Vrbo labels each date on its own line: `Check-in: Jul 30, 2026` / `Check-out: Aug 2, 2026`. */
 object VrboRule : VendorRule {
@@ -34,7 +34,7 @@ object VrboRule : VendorRule {
      * A second layout states the labels on their own lines with the value beneath:
      * `Arrive` / `Jul 9, 2026` / `4:00 PM` / `Departure` / `Jul 19, 2026`.
      */
-    private fun labelledDates(text: String): Pair<java.time.LocalDate, java.time.LocalDate?>? {
+    private fun labelledDates(text: String): Pair<LocalDate, LocalDate?>? {
         val lines = text.lines().map { it.trim() }.filter { it.isNotEmpty() }
         fun after(label: String) = lines.indexOfFirst { it.equals(label, ignoreCase = true) }
             .takeIf { it >= 0 }
@@ -54,7 +54,7 @@ object VrboRule : VendorRule {
         return listOf(
             ParsedReservation(
                 type = ReservationType.LODGING,
-                bookingStatus = if (cancelled(document.subject)) BookingStatus.CANCELLED else BookingStatus.CONFIRMED,
+                bookingStatus = document.subjectStatus(),
                 title = document.subject?.take(80) ?: "Vrbo stay",
                 provider = provider,
                 confirmation = RESERVATION_ID.find(text)?.groupValues?.get(1),

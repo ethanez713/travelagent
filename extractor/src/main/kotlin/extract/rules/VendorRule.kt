@@ -2,15 +2,13 @@ package extract.rules
 
 import extract.ExtractionLayer
 import extract.MimeDocument
+import extract.subjectCancels
+import ledger.BookingStatus
 import ledger.ParsedReservation
 
 /**
- * L5 — one hand-written rule per vendor.
- *
- * Chosen by evidence, never speculatively: each rule here exists because that sender's mail was
- * measured as travel this extractor could not read. Rail and lodging were at 0% and 20% recall
- * against travel known to have happened — hotel and rail mail carry no markup, so their rules
- * were written as a family before any one sender dominated.
+ * L5 — one hand-written rule per vendor, for senders whose mail is measured as travel that
+ * nothing above can read. Hotel and rail mail carry no markup, which is why most rules are theirs.
  */
 interface VendorRule {
     val provider: String
@@ -37,18 +35,33 @@ object VendorRules : ExtractionLayer {
         BookingComRule, AirbnbRule, VrboRule, IhgRule, AvisRule, ExpediaRule,
     )
 
-    /**
-     * The first rule that claims the message wins, and a rule that claims but recovers nothing
-     * does not fall through. A vendor rule knowing its own format means an empty result is
-     * evidence the format changed, not an invitation for another vendor's regexes to try.
-     */
-    override fun claimedBy(document: MimeDocument) = rules
-        .firstOrNull { it.claims(document) }
-        ?.takeUnless { it.isInformational(document) }
-        ?.provider
+    /** A refund repeats the itinerary it pays back, and reading that would confirm it again. */
+    private val REFUND = Regex("""\brefund""", RegexOption.IGNORE_CASE)
 
-    override fun extract(document: MimeDocument): List<ParsedReservation> =
-        rules.firstOrNull { it.claims(document) }?.extract(document).orEmpty()
+    override fun claimedBy(document: MimeDocument): String? {
+        if (isRefund(document)) return null
+        val claims = readings(document).mapNotNull(::claim)
+        return claims.firstOrNull()?.takeUnless { (rule, reading) -> rule.isInformational(reading) }?.first?.provider
+    }
+
+    override fun extract(document: MimeDocument): List<ParsedReservation> {
+        if (isRefund(document)) return emptyList()
+        return readings(document).mapNotNull(::claim)
+            .firstNotNullOfOrNull { (rule, reading) -> rule.extract(reading).ifEmpty { null } }.orEmpty()
+    }
+
+    /** The plain-text part can be a stub that says to open the HTML, so both are tried. */
+    private fun readings(document: MimeDocument) = sequenceOf(document, document.htmlOnly()).filterNotNull()
+
+    /**
+     * The first rule that claims a reading wins, and one that claims but recovers nothing does
+     * not fall through. A vendor rule knowing its own format means an empty result is evidence
+     * the format changed, not an invitation for another vendor's regexes to try.
+     */
+    private fun claim(reading: MimeDocument) = rules.firstOrNull { it.claims(reading) }?.let { it to reading }
+
+    private fun isRefund(document: MimeDocument) =
+        document.subjectMatches(REFUND) && !document.subjectCancels
 }
 
 /**
@@ -60,8 +73,8 @@ internal fun MimeDocument.fromDomainEndsWith(vararg domains: String): Boolean {
     return domains.any { sender == it || sender.endsWith(".$it") }
 }
 
-internal fun cancelled(subject: String?): Boolean =
-    subject?.contains(Regex("""cancel(l)?ed""", RegexOption.IGNORE_CASE)) == true
+internal fun MimeDocument.subjectStatus(): BookingStatus =
+    if (subjectCancels) BookingStatus.CANCELLED else BookingStatus.CONFIRMED
 
 internal fun MimeDocument.subjectMatches(pattern: Regex) =
     subject?.let(pattern::containsMatchIn) == true

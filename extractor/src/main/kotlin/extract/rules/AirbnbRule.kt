@@ -2,10 +2,10 @@ package extract.rules
 
 import extract.MimeDocument
 import extract.TextDates
-import ledger.BookingStatus
 import ledger.ParseConfidence
 import ledger.ParsedReservation
 import ledger.ReservationType
+import ledger.WallTime
 
 /**
  * Airbnb heads the two stay dates with a shared label and puts the values underneath:
@@ -51,11 +51,11 @@ object AirbnbRule : VendorRule {
         return listOf(
             ParsedReservation(
                 type = ReservationType.LODGING,
-                bookingStatus = if (cancelled(document.subject)) BookingStatus.CANCELLED else BookingStatus.CONFIRMED,
+                bookingStatus = document.subjectStatus(),
                 title = property ?: "Airbnb stay",
                 provider = provider,
-                start = ledger.WallTime.date(dates[0]),
-                end = ledger.WallTime.date(dates[1]),
+                start = WallTime.date(dates[0]),
+                end = WallTime.date(dates[1]),
                 fromName = property,
                 parseConfidence = ParseConfidence.REVIEW,
             )
