@@ -51,4 +51,10 @@ class DateTextTest {
         assertNull(time("Mar 12 25:00"))
         assertNull(time("Mar 12 13pm"))
     }
+
+    @Test
+    fun `February 29 with no year is the next one there is`() {
+        assertEquals("2028-02-29", day("Feb 29"))
+        assertNull(day("Feb 30"))
+    }
 }

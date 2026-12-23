@@ -43,7 +43,8 @@ object DateText {
     }
 
     private fun resolve(year: String, month: Int, day: Int, today: LocalDate): LocalDate? = when (year.length) {
-        0 -> dateOf(today.year, month, day)?.let { if (it < today) dateOf(today.year + 1, month, day) else it }
+        0 -> (today.year..today.year + LONGEST_LEAP_GAP)
+            .firstNotNullOfOrNull { next -> dateOf(next, month, day)?.takeIf { it >= today } }
         2 -> dateOf(2000 + year.toInt(), month, day)
         else -> dateOf(year.toInt(), month, day)
     }
@@ -70,6 +71,9 @@ object DateText {
         }
         return runCatching { LocalTime.of(hour, minute) }.getOrNull()
     }
+
+    /** Years between February 29ths around a century that has none, such as 2100. */
+    private const val LONGEST_LEAP_GAP = 8
 
     private val ISO = Regex("""(\d{4})-(\d{1,2})-(\d{1,2})""")
     private val SLASHED = Regex("""(\d{1,2})/(\d{1,2})(?:/(\d{2}|\d{4}))?""")
