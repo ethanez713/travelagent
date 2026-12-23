@@ -18,7 +18,7 @@ import java.time.LocalDateTime
  * Monday, 08/23/2026
  * FLIGHT
  * WN
- * 3249
+ * 5286
  * DEPARTS
  * PDX 10:55 AM
  * ARRIVES
