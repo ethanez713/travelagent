@@ -13,7 +13,6 @@ composeBom = "2024.09.03"
 activityCompose = "1.9.2"
 coreKtx = "1.13.1"
 appauth = "0.11.1"
-playServicesAuth = "22.0.0"
 tink = "1.16.0"
 datastore = "1.1.1"
 lifecycle = "2.8.6"
@@ -37,7 +36,6 @@ compose-bom = { module = "androidx.compose:compose-bom", version.ref = "composeB
 compose-ui = { module = "androidx.compose.ui:ui" }
 compose-material3 = { module = "androidx.compose.material3:material3" }
 appauth = { module = "net.openid:appauth", version.ref = "appauth" }
-play-services-auth = { module = "com.google.android.gms:play-services-auth", version.ref = "playServicesAuth" }
 tink-android = { module = "com.google.crypto.tink:tink-android", version.ref = "tink" }
 androidx-datastore-preferences = { module = "androidx.datastore:datastore-preferences", version.ref = "datastore" }
 androidx-lifecycle-runtime-compose = { module = "androidx.lifecycle:lifecycle-runtime-compose", version.ref = "lifecycle" }

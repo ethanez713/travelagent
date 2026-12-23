@@ -5,10 +5,8 @@
 <data-extraction-rules>
     <cloud-backup>
         <include domain="file" path="ledger.json" />
-        <exclude domain="file" path="flagged/" />
     </cloud-backup>
     <device-transfer>
         <include domain="file" path="ledger.json" />
-        <exclude domain="file" path="flagged/" />
     </device-transfer>
 </data-extraction-rules>

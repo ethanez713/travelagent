@@ -4,5 +4,4 @@
      device: a backup would copy whole emails off the phone. -->
 <full-backup-content>
     <include domain="file" path="ledger.json" />
-    <exclude domain="file" path="flagged/" />
 </full-backup-content>

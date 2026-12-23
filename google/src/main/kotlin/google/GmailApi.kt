@@ -15,22 +15,18 @@ import retrofit2.http.Query
 import java.util.Base64
 
 @Serializable
-data class GmailMessageId(val id: String, val threadId: String? = null)
+data class GmailMessageId(val id: String)
 
 @Serializable
 data class GmailMessageList(
     val messages: List<GmailMessageId> = emptyList(),
     val nextPageToken: String? = null,
-    val resultSizeEstimate: Int = 0,
 )
 
 @Serializable
 data class GmailMessage(
     val id: String,
-    val threadId: String? = null,
     val labelIds: List<String> = emptyList(),
-    val internalDate: String? = null,
-    val historyId: String? = null,
     val raw: String? = null,
 )
 
@@ -44,7 +40,6 @@ data class GmailLabelList(val labels: List<GmailLabel> = emptyList())
 data class GmailProfile(
     val emailAddress: String,
     val historyId: String? = null,
-    val messagesTotal: Int = 0,
 )
 
 interface GmailApi {
