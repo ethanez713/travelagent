@@ -5,10 +5,13 @@ import google.AccessTokens
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import ledger.ReAuthRequired
 import okhttp3.FormBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import java.io.IOException
 import java.net.InetSocketAddress
+import java.net.URLDecoder
 import java.net.URLEncoder
 import java.security.MessageDigest
 import java.security.SecureRandom
@@ -37,29 +40,29 @@ object OAuth {
     private val json = Json { ignoreUnknownKeys = true }
 
     fun consent(client: OAuthClient, http: OkHttpClient, openBrowser: (String) -> Unit): TokenResponse {
-        val verifier = randomVerifier()
+        val verifier = randomToken()
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         val redirectUri = "http://127.0.0.1:${server.address.port}"
+        val state = randomToken()
         val received = ArrayBlockingQueue<Result<String>>(1)
 
         server.createContext("/") { exchange ->
-            val query = exchange.requestURI.query.orEmpty().split("&")
-                .mapNotNull { it.split("=", limit = 2).takeIf { p -> p.size == 2 } }
-                .associate { (k, v) -> k to java.net.URLDecoder.decode(v, Charsets.UTF_8) }
-            val outcome = query["code"]?.let { Result.success(it) }
-                ?: Result.failure(IllegalStateException(query["error"] ?: "no code in the redirect"))
-            received.offer(outcome)
-
-            val body = if (outcome.isSuccess) "Trip Ledger is authorised. You can close this tab."
-            else "Authorisation failed: ${query["error"]}"
-            val bytes = "<html><body><p>$body</p></body></html>".toByteArray()
-            exchange.sendResponseHeaders(200, bytes.size.toLong())
+            val outcome = redirectOutcome(exchange.requestURI.rawQuery, state)
+            outcome?.let(received::offer)
+            val (status, text) = when {
+                outcome == null -> 404 to "This is not the consent redirect."
+                outcome.isSuccess -> 200 to "Trip Ledger is authorised. You can close this tab."
+                else -> 200 to "Authorisation failed. The terminal says why."
+            }
+            val bytes = text.toByteArray()
+            exchange.responseHeaders.add("Content-Type", "text/plain; charset=utf-8")
+            exchange.sendResponseHeaders(status, bytes.size.toLong())
             exchange.responseBody.use { it.write(bytes) }
         }
         server.start()
 
         return try {
-            openBrowser(authorizationUrl(client, redirectUri, verifier))
+            openBrowser(authorizationUrl(client, redirectUri, verifier, state))
             // Generous because the URL is often handed to a person who is elsewhere; the
             // window has to outlast them walking away, not just a browser round trip.
             val code = received.poll(20, TimeUnit.MINUTES)?.getOrThrow()
@@ -70,12 +73,26 @@ object OAuth {
         }
     }
 
-    fun authorizationUrl(client: OAuthClient, redirectUri: String, verifier: String): String {
+    /**
+     * Null for a request that is not Google answering this consent: a favicon, or any other page
+     * on the machine reaching the loopback port, which must not end the wait or supply a code.
+     */
+    internal fun redirectOutcome(rawQuery: String?, state: String): Result<String>? {
+        val query = rawQuery.orEmpty().split("&")
+            .mapNotNull { it.split("=", limit = 2).takeIf { pair -> pair.size == 2 } }
+            .associate { (name, value) -> name to URLDecoder.decode(value, Charsets.UTF_8) }
+        if (query["state"] != state) return null
+        return query["code"]?.let { Result.success(it) }
+            ?: Result.failure(ReAuthRequired("consent was refused: ${query["error"] ?: "no code in the redirect"}"))
+    }
+
+    fun authorizationUrl(client: OAuthClient, redirectUri: String, verifier: String, state: String): String {
         val parameters = mapOf(
             "client_id" to client.id,
             "redirect_uri" to redirectUri,
             "response_type" to "code",
             "scope" to SCOPES.joinToString(" "),
+            "state" to state,
             "code_challenge" to challenge(verifier),
             "code_challenge_method" to "S256",
             // Without both of these Google returns no refresh token on a repeat consent, and the
@@ -115,7 +132,10 @@ object OAuth {
         val request = Request.Builder().url(TOKEN_ENDPOINT).post(form).build()
         http.newCall(request).execute().use { response ->
             val body = response.body?.string().orEmpty()
-            if (!response.isSuccessful) throw ReAuthRequired("token endpoint returned ${response.code}: $body")
+            if (response.code == 400 || response.code == 401) {
+                throw ReAuthRequired("token endpoint returned ${response.code}: $body")
+            }
+            if (!response.isSuccessful) throw IOException("token endpoint returned ${response.code}")
             return json.decodeFromString<TokenResponse>(body)
         }
     }
@@ -123,18 +143,11 @@ object OAuth {
     fun challenge(verifier: String): String = Base64.getUrlEncoder().withoutPadding()
         .encodeToString(MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray()))
 
-    private fun randomVerifier(): String {
+    private fun randomToken(): String {
         val bytes = ByteArray(64).also(SecureRandom()::nextBytes)
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
     }
 }
-
-/**
- * Re-consent is a routine path, not an error state: Google revokes a refresh token after six
- * months of non-use and on a password change, and a travel app can plausibly go six months
- * untouched between trips.
- */
-class ReAuthRequired(message: String) : IllegalStateException(message)
 
 @Serializable
 data class TokenResponse(

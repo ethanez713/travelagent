@@ -4,13 +4,13 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import scan.PrivateFiles
 import java.nio.file.Files
 import java.nio.file.Path
-import java.nio.file.attribute.PosixFilePermissions
 
 /**
- * Credentials live in one gitignored directory, never scattered through the tree, and every
- * file the tool writes there is re-chmodded to 0600 on each write rather than once at creation.
+ * Credentials live in one gitignored directory, never scattered through the tree, and are
+ * readable only by you.
  */
 class Secrets(private val directory: Path) {
 
@@ -33,14 +33,8 @@ class Secrets(private val directory: Path) {
         else mutableMapOf()
 
     fun saveTokens(tokens: Map<String, StoredToken>) {
-        Files.createDirectories(directory)
-        restrict(directory, "rwx------")
-        Files.writeString(tokensPath, json.encodeToString<Map<String, StoredToken>>(tokens))
-        restrict(tokensPath, "rw-------")
-    }
-
-    private fun restrict(path: Path, permissions: String) {
-        runCatching { Files.setPosixFilePermissions(path, PosixFilePermissions.fromString(permissions)) }
+        PrivateFiles.directory(directory)
+        PrivateFiles.write(tokensPath, json.encodeToString<Map<String, StoredToken>>(tokens).toByteArray())
     }
 }
 
