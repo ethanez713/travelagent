@@ -83,7 +83,7 @@ class PlannerTest {
             "back",
         )
 
-        val suggestions = Planner.suggest(listOf(outbound, returning), cities, emptySet())
+        val suggestions = TripClusterer.suggest(listOf(outbound, returning), cities, emptySet())
 
         assertEquals(1, suggestions.size)
         assertEquals(2, suggestions.single().members.size)
@@ -102,7 +102,7 @@ class PlannerTest {
             "back",
         )
 
-        val suggestions = Planner.suggest(listOf(outbound, returning), cities, emptySet())
+        val suggestions = TripClusterer.suggest(listOf(outbound, returning), cities, emptySet())
 
         assertEquals(1, suggestions.size)
         assertEquals(2, suggestions.single().members.size)

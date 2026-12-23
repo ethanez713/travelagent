@@ -112,8 +112,8 @@ object Report {
         is InboxItem.File -> {
             val where = item.proposed?.let { trip ->
                 when {
-                    item.proposedIsSuggested -> "${trip.name} (suggested)"
-                    item.proposedIsDraft -> "${trip.name} (draft)"
+                    trip.suggested -> "${trip.name} (suggested)"
+                    trip.draft -> "${trip.name} (draft)"
                     else -> trip.name
                 }
             } ?: "?"

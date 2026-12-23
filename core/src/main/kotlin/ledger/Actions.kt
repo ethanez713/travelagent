@@ -64,6 +64,12 @@ object Actions {
             if (r.reservationId == resId) r.copy(tripId = tripId, filing = Filing.FILED, loose = false) else r
         })
 
+    /** Files onto a trip shown on screen. A booking makes a draft a trip, and a holiday's draft is not stored until then. */
+    fun addTo(ledger: Ledger, trip: Trip, resIds: List<String>): Ledger {
+        val ready = if (trip.draft) planDraft(ledger, ledger.trips.find { it.id == trip.id } ?: trip) else ledger
+        return resIds.fold(ready) { next, id -> file(next, id, trip.id) }
+    }
+
     /** Back to be sorted: the booking stays yours, and its trip stops counting it. */
     fun unfile(ledger: Ledger, resId: String): Ledger =
         ledger.copy(reservations = ledger.reservations.map { r ->
@@ -159,10 +165,13 @@ object Actions {
             if (trip.id != tripId) trip else trip.copy(customItems = trip.customItems.filter { it.id != itemId })
         })
 
+    /** A value equal to the email's own is no edit: storing it would hide what a later email corrects. */
     fun edit(ledger: Ledger, resId: String, field: EditableField, value: String?): Ledger =
         ledger.copy(reservations = ledger.reservations.map { r ->
-            if (r.reservationId != resId) r
-            else r.copy(edits = if (value == null) r.edits - field else r.edits + (field to value))
+            if (r.reservationId != resId) return@map r
+            val asParsed = r.copy(edits = r.edits - field)
+            val edited = if (value == null) asParsed else r.copy(edits = r.edits + (field to value))
+            if (edited.effective().parsed == asParsed.effective().parsed) asParsed else edited
         })
 
     fun addManual(
@@ -178,7 +187,7 @@ object Actions {
         val origin = mail?.takeIf { it.flagged }?.messageOrigin()
         val seeded = Reservation.of(manual, origin = origin)
         val messageKey = origin?.let { NaturalKey.forMessage(it.accountEmail, it.messageId) }
-        val keys = (NaturalKey.of(seeded.parsed) + listOfNotNull(messageKey)).distinct()
+        val keys = (NaturalKey.of(seeded.parsed, seeded.providerId) + listOfNotNull(messageKey)).distinct()
             .ifEmpty { listOf("manual|${seeded.reservationId}") }
         val row = seeded.copy(
             naturalKeys = keys,

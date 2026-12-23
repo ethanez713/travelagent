@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -14,6 +15,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.work.WorkManager
 import com.ezhou.travelagent.LedgerRepository
@@ -41,7 +43,12 @@ private sealed interface Screen {
 fun App(email: String, repository: LedgerRepository, onReconnect: () -> Unit) {
     val context = LocalContext.current
     val ledger by repository.state.collectAsStateWithLifecycle()
-    val today = LocalDate.now()
+    var today by remember { mutableStateOf(LocalDate.now()) }
+    // The app can sit open past midnight without anything else asking for a redraw.
+    LifecycleResumeEffect(Unit) {
+        today = LocalDate.now()
+        onPauseOrDispose { }
+    }
     val dashboard = remember(ledger, today) { Dashboard.of(ledger, today, PlaceDirectory.airports) }
     val scans by remember { WorkManager.getInstance(context).getWorkInfosForUniqueWorkFlow(ScanWorker.NAME) }
         .collectAsStateWithLifecycle(initialValue = emptyList())
@@ -83,17 +90,18 @@ fun App(email: String, repository: LedgerRepository, onReconnect: () -> Unit) {
             )
             is Screen.Trip -> {
                 val view = dashboard.trip(screen.key)
-                if (view == null) back()
+                if (view == null) Close(back)
                 else TripScreen(
                     view = view,
                     act = act,
                     onBack = back,
                     onBooking = { stack += Screen.Booking(it) },
+                    onKept = { stack[stack.lastIndex] = Screen.Trip(it) },
                 )
             }
             is Screen.Booking -> {
                 val reservation = ledger.reservations.firstOrNull { it.reservationId == screen.id }
-                if (reservation == null) back()
+                if (reservation == null) Close(back)
                 else BookingScreen(
                     reservation = reservation,
                     replacement = ledger.reservations.firstOrNull { it.reservationId == reservation.supersededBy },
@@ -124,6 +132,10 @@ fun App(email: String, repository: LedgerRepository, onReconnect: () -> Unit) {
         }
     }
 }
+
+/** Closes what is showing something that has gone, after the frame rather than while drawing it. */
+@Composable
+internal fun Close(close: () -> Unit) = LaunchedEffect(Unit) { close() }
 
 private fun hiddenCount(ledger: Ledger, today: LocalDate): Int =
     ledger.reservations.count { it.filing == Filing.NOT_MINE } +

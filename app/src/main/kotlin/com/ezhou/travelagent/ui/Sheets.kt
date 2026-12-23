@@ -197,7 +197,7 @@ fun TripFormSheet(
     }
 }
 
-/** The bookings waiting to join a trip. Filing a draft plans it first, so the trip id names a stored trip. */
+/** The bookings waiting to join a trip. */
 @Composable
 fun PendingSheet(view: TripView, act: Act, onDismiss: () -> Unit) {
     val trip = view.trip
@@ -208,21 +208,13 @@ fun PendingSheet(view: TripView, act: Act, onDismiss: () -> Unit) {
                 leading = { Glyph(typeIcon(booking.effective().type)) },
                 meta = booking.usWhen(),
                 trailing = { Text("Add", style = Ink.type.control, color = Ink.colors.textAccent) },
-                onClick = {
-                    act { ledger ->
-                        val ready = if (view.draft) Actions.planDraft(ledger, trip) else ledger
-                        Actions.file(ready, booking.reservationId, trip.id)
-                    }
-                },
+                onClick = { act { Actions.addTo(it, trip, listOf(booking.reservationId)) } },
             )
         }
         if (view.pending.size > 1) {
             AppButton("Add all ${view.pending.size}", Modifier.fillMaxWidth(), ButtonKind.PRIMARY) {
                 val ids = view.pending.map { it.reservationId }
-                act { ledger ->
-                    val ready = if (view.draft) Actions.planDraft(ledger, trip) else ledger
-                    ids.fold(ready) { next, id -> Actions.file(next, id, trip.id) }
-                }
+                act { Actions.addTo(it, trip, ids) }
                 onDismiss()
             }
         }
@@ -236,7 +228,6 @@ private enum class SortStep { CHOOSE, OTHER_TRIP, NEW_TRIP }
 fun SortSheet(
     item: InboxItem,
     trips: List<TripView>,
-    suggestionFor: (Trip) -> TripView?,
     act: Act,
     onBooking: (String) -> Unit,
     onDismiss: () -> Unit,
@@ -256,7 +247,7 @@ fun SortSheet(
                 onDismiss()
             }
         }
-        is InboxItem.File -> FileSheet(item, trips, suggestionFor, act, onBooking, onDismiss)
+        is InboxItem.File -> FileSheet(item, trips, act, onBooking, onDismiss)
     }
 }
 
@@ -264,7 +255,6 @@ fun SortSheet(
 private fun FileSheet(
     item: InboxItem.File,
     trips: List<TripView>,
-    suggestionFor: (Trip) -> TripView?,
     act: Act,
     onBooking: (String) -> Unit,
     onDismiss: () -> Unit,
@@ -278,19 +268,9 @@ private fun FileSheet(
             SortStep.CHOOSE -> {
                 val proposed = item.proposed
                 if (proposed != null) {
-                    val suggested = if (item.proposedIsSuggested) suggestionFor(proposed) else null
-                    AppButton(
-                        if (suggested != null) "Keep as new trip · ${proposed.displayName}" else "Add to ${proposed.name}",
-                        Modifier.fillMaxWidth(),
-                        ButtonKind.PRIMARY,
-                    ) {
-                        act { ledger ->
-                            if (suggested != null) Actions.acceptSuggestion(ledger, suggested.suggestion())
-                            else {
-                                val ready = if (item.proposedIsDraft) Actions.planDraft(ledger, proposed) else ledger
-                                Actions.file(ready, id, proposed.id)
-                            }
-                        }
+                    val title = trips.firstOrNull { it.trip.id == proposed.id }?.title ?: proposed.displayName
+                    AppButton("Add to $title", Modifier.fillMaxWidth(), ButtonKind.PRIMARY) {
+                        act { Actions.addTo(it, proposed, listOf(id)) }
                         onDismiss()
                     }
                 }

@@ -20,7 +20,7 @@ data class CandidateVerdict(
 
 /**
  * Decides whether a message that produced no reservation is nonetheless travel, and so becomes
- * an `unparsed` + `untriaged` stub row.
+ * unread mail for you to look at.
  *
  * Deliberately greedy, because the two errors are not symmetric: a false positive is one row
  * you reject and a sender the app remembers, while a false negative is a booking you are never

@@ -77,7 +77,7 @@ object Absorb {
         val clustered = mutableMapOf<String, String>()
         if (unproposed.isNotEmpty()) {
             val taken = ledger.trips.map { it.name }.toSet()
-            for (suggestion in TripClusterer.suggest(unproposed, cities.places, takenNames = taken, cities = cities)) {
+            for (suggestion in TripClusterer.suggest(unproposed, cities, taken)) {
                 // Planned dates are yours to set. A trip filed from its bookings takes its span
                 // from them, so one still missing its return can catch it from the inbox.
                 val trip = suggestion.trip.copy(suggested = false, plannedStart = null, plannedEnd = null)

@@ -48,6 +48,8 @@ fun TripScreen(
     act: Act,
     onBack: () -> Unit,
     onBooking: (String) -> Unit,
+    /** The suggestion shown is now the stored trip of this id. */
+    onKept: (String) -> Unit,
 ) {
     val tripId = view.trip.id
     val stored = !view.suggested
@@ -93,6 +95,7 @@ fun TripScreen(
                 item {
                     AppButton("Keep this trip", Modifier.fillMaxWidth(), ButtonKind.PRIMARY) {
                         act { Actions.acceptSuggestion(it, view.suggestion()) }
+                        onKept(tripId)
                     }
                 }
             }
@@ -150,12 +153,7 @@ fun TripScreen(
                                     if (booking.outsideTrip(view.start, view.end)) Tag("outside trip dates")
                                     Text("Add", style = Ink.type.control, color = Ink.colors.textAccent)
                                 },
-                                onClick = {
-                                    act { ledger ->
-                                        val ready = if (view.draft) Actions.planDraft(ledger, view.trip) else ledger
-                                        Actions.file(ready, booking.reservationId, tripId)
-                                    }
-                                },
+                                onClick = { act { Actions.addTo(it, view.trip, listOf(booking.reservationId)) } },
                             )
                         }
                     }
@@ -200,7 +198,7 @@ fun TripScreen(
         null -> Unit
         is TripSheet.Item -> {
             val item = view.checklist.items.firstOrNull { it.id == open.item }
-            if (item == null) sheet = null
+            if (item == null) Close { sheet = null }
             else ItemSheet(
                 view, item, act,
                 onBooking = { sheet = null; onBooking(it) },
@@ -243,6 +241,7 @@ fun TripScreen(
                 // The shown title is recomputed; passing it would store and freeze the app-given name.
                 val name = chosen.takeUnless { it == view.title }
                 act { Actions.acceptSuggestion(it, view.suggestion(), name) }
+                onKept(tripId)
             },
         ) { sheet = null }
     }

@@ -47,14 +47,12 @@ private fun stopOf(leg: Reservation, next: Reservation?, cities: Cities): Stop? 
 private fun codeOf(leg: Reservation, city: String, cities: Cities): String {
     val short = shortPlace(leg.effective().parsed.toName)
     if (short != null && short.isCode()) return short
-    val placed = leg.toPlaceId?.let { id ->
-        cities.places.places.firstOrNull { it.placeId == id }?.airportCode
-    }
+    val placed = cities.places.byId(leg.toPlaceId)?.airportCode
     if (!placed.isNullOrBlank()) return placed.uppercase(Locale.ROOT)
     return city.take(3).uppercase(Locale.ROOT)
 }
 
-private fun titleCity(city: String): String =
+internal fun titleCity(city: String): String =
     city.split(' ').joinToString(" ") { word -> word.replaceFirstChar { it.titlecase() } }
 
 private fun String.isCode(): Boolean = length == 3 && all { it.isLetter() && it.isUpperCase() }

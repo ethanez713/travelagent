@@ -115,9 +115,7 @@ private fun applyMark(
 ): ItemResult {
     if (mark == null) return raw
     // Empty covers is a whole-item ruling: ledgers written before a mark named what it covered, and the other items.
-    if (mark.covers.isEmpty() || (item != ChecklistItem.BEDS && item != ChecklistItem.CONNECTIONS)) {
-        return marked(item, mark)
-    }
+    if (mark.covers.isEmpty()) return marked(item, mark)
     return when (item) {
         ChecklistItem.BEDS -> applyBedCovers(mark, raw)
         ChecklistItem.CONNECTIONS -> applyConnectionCovers(mark, raw, legs, cities)

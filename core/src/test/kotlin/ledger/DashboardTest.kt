@@ -49,14 +49,14 @@ class DashboardTest {
 
         assertEquals(1, dashboard.upcoming.size)
         assertEquals(upcoming.id, dashboard.upcoming.single().trip.id)
-        assertEquals(ChecklistItem.GETTING_BACK, dashboard.upcoming.single().firstMissing?.item)
+        assertEquals(ChecklistItem.GETTING_BACK, dashboard.upcoming.single().checklist.items.first { it.state == ItemResult.State.MISSING }.item)
         assertEquals(1, dashboard.past.size)
         assertEquals(past.id, dashboard.past.single().trip.id)
         val file = dashboard.inbox.filterIsInstance<InboxItem.File>().single()
         assertEquals(inbox.reservationId, file.reservation.reservationId)
         assertEquals(upcoming.id, file.proposed?.id)
-        assertFalse(file.proposedIsSuggested)
-        assertFalse(file.proposedIsDraft)
+        assertFalse(file.proposed!!.suggested)
+        assertFalse(file.proposed!!.draft)
         assertEquals(listOf(inbox.reservationId), dashboard.upcoming.single().pending.map { it.reservationId })
         assertTrue(dashboard.toSort.all { it is InboxItem.Change })
         val change = dashboard.inbox.filterIsInstance<InboxItem.Change>().single()
@@ -326,7 +326,7 @@ class DashboardTest {
         assertTrue((dashboard.upcoming + dashboard.past).none { it.suggested })
         val file = dashboard.inbox.filterIsInstance<InboxItem.File>().single()
         assertEquals(planned.id, file.proposed?.id)
-        assertFalse(file.proposedIsSuggested)
+        assertFalse(file.proposed!!.suggested)
         assertEquals(listOf(row.reservationId), dashboard.upcoming.single().pending.map { it.reservationId })
     }
 
@@ -374,6 +374,7 @@ class DashboardTest {
             settings = Settings(homePlaces = listOf("Chicago"), holidays = emptyList()),
             trips = listOf(planned),
             reservations = rows,
+            unread = listOf(UnreadMail("a@example.com|m9", "Trip", "hotel.example", at, "https://example.com")),
             lastScan = ScanNews(at, rows.map { it.reservationId } + "gone", listOf("a@example.com|m9")),
         )
 
@@ -546,8 +547,8 @@ class DashboardTest {
         assertEquals(listOf(row.reservationId), thanksgiving.pending.map { it.reservationId })
         assertTrue(dashboard.upcoming.none { it.suggested })
         val file = dashboard.inbox.filterIsInstance<InboxItem.File>().single()
-        assertTrue(file.proposedIsDraft)
-        assertFalse(file.proposedIsSuggested)
+        assertTrue(file.proposed!!.draft)
+        assertFalse(file.proposed!!.suggested)
         assertEquals(thanksgiving.trip.id, file.proposed?.id)
     }
 
@@ -566,8 +567,8 @@ class DashboardTest {
 
         assertTrue(dashboard.upcoming.single { it.trip.holiday == "thanksgiving:2026" }.pending.isEmpty())
         val file = dashboard.inbox.filterIsInstance<InboxItem.File>().single()
-        assertFalse(file.proposedIsDraft)
-        assertTrue(file.proposedIsSuggested)
+        assertFalse(file.proposed!!.draft)
+        assertTrue(file.proposed!!.suggested)
     }
 
     @Test
@@ -595,5 +596,18 @@ class DashboardTest {
 
         assertEquals(1, changes(was, now))
         assertEquals(0, changes(was, now.copy(edits = mapOf(EditableField.CONFIRMATION to "OTHER1"))))
+    }
+
+    @Test
+    fun `mail you have dealt with stops being news`() {
+        fun mail(id: String, state: UnreadMail.State) = UnreadMail(
+            "a@example.com|$id", "Trip", "hotel.example", Instant.parse("2026-10-01T00:00:00Z"), "https://example.com", state,
+        )
+        val ledger = Ledger(
+            unread = listOf(mail("m1", UnreadMail.State.NEW), mail("m2", UnreadMail.State.DISMISSED)),
+            lastScan = ScanNews(Instant.parse("2026-10-01T00:00:00Z"), unreadKeys = listOf("a@example.com|m1", "a@example.com|m2")),
+        )
+        val dashboard = Dashboard.of(ledger, LocalDate.parse("2026-10-02"), PlaceDirectory.airports)
+        assertEquals(listOf("a@example.com|m1"), dashboard.newsUnread)
     }
 }

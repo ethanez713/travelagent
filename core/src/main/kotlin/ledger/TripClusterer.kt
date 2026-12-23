@@ -8,16 +8,16 @@ import java.time.temporal.ChronoUnit
  * Proposes trips for reservations that no trip claims (docs/SPEC.md "Proposing a trip").
  * Suggestions only: nothing is written, and a reservation that fits no cluster stays unassigned.
  *
- * Without home, reservations chain into one cluster while each starts within [gapDays] of the
+ * Without home, reservations chain into one cluster while each starts within [GAP_DAYS] of the
  * cluster's end. A cluster that leaves a place and never returns to it is then joined to the
- * next cluster when that one departs from where it ended, within [maxTripDays] — the round trip
+ * next cluster when that one departs from where it ended, within [MAX_TRIP_DAYS] — the round trip
  * whose two flights have no lodging between them.
  *
  * With home known, a cluster opens on the first leg that does not reach home — a leg whose
  * origin went unparsed still takes you away — and closes at the first night spent at home.
  * Arriving home and leaving again the same date is a pass-through and leaves the window open.
  * A later departure from home closes it, which proves you came back by a way nothing booked.
- * The gap rule does not apply between those legs, up to [maxTripDays]. The trip is named for
+ * The gap rule does not apply between those legs, up to [MAX_TRIP_DAYS]. The trip is named for
  * the city it went to, not the airport it came back through.
  *
  * A cluster needs a travel or lodging reservation. Dining, events and activities alone are a
@@ -25,28 +25,22 @@ import java.time.temporal.ChronoUnit
  */
 object TripClusterer {
 
-    const val DEFAULT_GAP_DAYS = 1L
-    const val DEFAULT_MAX_TRIP_DAYS = 45L
+    private const val GAP_DAYS = 1L
+    const val MAX_TRIP_DAYS = 45L
 
     data class Suggestion(val trip: Trip, val members: List<Reservation>)
 
     fun suggest(
         reservations: List<Reservation>,
-        places: PlaceDirectory,
+        cities: Cities,
         takenNames: Set<String> = emptySet(),
-        gapDays: Long = DEFAULT_GAP_DAYS,
-        maxTripDays: Long = DEFAULT_MAX_TRIP_DAYS,
-        cities: Cities? = null,
     ): List<Suggestion> {
         val originals = reservations.associateBy { it.reservationId }
         val candidates = reservations.map { it.effective() }
             .filter { it.tripId == null && it.dateSpan != null && it.bookingStatus != BookingStatus.CANCELLED }
             .sortedBy { it.dateSpan!!.start }
 
-        val clusters = if (cities != null && cities.home.isNotEmpty())
-            clusterFromHome(candidates, cities, gapDays, maxTripDays)
-        else
-            chain(candidates, gapDays).let { joinRoundTrips(it, maxTripDays) }
+        val clusters = if (cities.home.isEmpty()) joinRoundTrips(chain(candidates)) else clusterFromHome(candidates, cities)
         val viable = clusters.filter { cluster ->
             cluster.any { it.type.isTravel || it.type == ReservationType.LODGING } &&
                 cluster.any { it.type != ReservationType.CAR }
@@ -56,8 +50,8 @@ object TripClusterer {
         return viable.map { members ->
             val start = members.minOf { it.dateSpan!!.start }
             val end = members.maxOf { it.dateSpan!!.endInclusive }
-            val where = cities?.takeIf { it.home.isNotEmpty() }?.let { awayCity(members, it) }
-                ?: destination(members, places)
+            val where = (if (cities.home.isEmpty()) null else awayCity(members, cities))
+                ?: destination(members, cities.places)
             val name = uniqueName(start, where, used)
             Suggestion(
                 Trip(name, start, end, suggested = true),
@@ -69,8 +63,6 @@ object TripClusterer {
     private fun clusterFromHome(
         sorted: List<Reservation>,
         cities: Cities,
-        gapDays: Long,
-        maxTripDays: Long,
     ): List<List<Reservation>> {
         // Unparsed times sort a same-day arrival and departure either way; the shared date
         // is what makes it a connection.
@@ -83,15 +75,15 @@ object TripClusterer {
         for (r in sorted) {
             val start = r.dateSpan!!.start
             val opened = openStart
-            if (opened != null && ChronoUnit.DAYS.between(opened, start) > maxTripDays) {
-                windows += opened..opened.plusDays(maxTripDays)
+            if (opened != null && ChronoUnit.DAYS.between(opened, start) > MAX_TRIP_DAYS) {
+                windows += opened..opened.plusDays(MAX_TRIP_DAYS)
                 openStart = null
             }
             val current = openStart
             if (current == null) {
                 if (leavesHome(r, cities)) openStart = start
             } else if (arrivesHome(r, cities) && r.dateSpan!!.endInclusive !in passThrough) {
-                val end = minOf(r.dateSpan!!.endInclusive, current.plusDays(maxTripDays))
+                val end = minOf(r.dateSpan!!.endInclusive, current.plusDays(MAX_TRIP_DAYS))
                 windows += current..end
                 openStart = null
             } else if (start > current && departsHome(r, cities) && start !in passThrough) {
@@ -104,9 +96,9 @@ object TripClusterer {
         }
         val stillOpen = openStart
         if (stillOpen != null) {
-            val cap = stillOpen.plusDays(maxTripDays)
+            val cap = stillOpen.plusDays(MAX_TRIP_DAYS)
             val end = sorted
-                .filter { ChronoUnit.DAYS.between(stillOpen, it.dateSpan!!.start) <= maxTripDays }
+                .filter { ChronoUnit.DAYS.between(stillOpen, it.dateSpan!!.start) <= MAX_TRIP_DAYS }
                 .maxOf { minOf(it.dateSpan!!.endInclusive, cap) }
             windows += stillOpen..end
         }
@@ -123,7 +115,7 @@ object TripClusterer {
             }
         }
         val residual = sorted.filter { it.reservationId !in claimed }
-        val rest = chain(residual, gapDays).let { joinRoundTrips(it, maxTripDays) }
+        val rest = joinRoundTrips(chain(residual))
         if (homeClusters.isEmpty()) return rest
         return (homeClusters + rest).sortedBy { group -> group.minOf { it.dateSpan!!.start } }
     }
@@ -140,13 +132,13 @@ object TripClusterer {
     private fun rangesOverlap(a: ClosedRange<LocalDate>, b: ClosedRange<LocalDate>): Boolean =
         a.start <= b.endInclusive && b.start <= a.endInclusive
 
-    private fun chain(sorted: List<Reservation>, gapDays: Long): List<List<Reservation>> {
+    private fun chain(sorted: List<Reservation>): List<List<Reservation>> {
         val clusters = mutableListOf<MutableList<Reservation>>()
         var end: LocalDate? = null
         for (r in sorted) {
             val span = r.dateSpan!!
             val current = clusters.lastOrNull()
-            if (current != null && end != null && span.start <= end.plusDays(gapDays)) {
+            if (current != null && end != null && span.start <= end.plusDays(GAP_DAYS)) {
                 current += r
                 end = maxOf(end, span.endInclusive)
             } else {
@@ -157,13 +149,13 @@ object TripClusterer {
         return clusters
     }
 
-    private fun joinRoundTrips(clusters: List<List<Reservation>>, maxTripDays: Long): List<List<Reservation>> {
+    private fun joinRoundTrips(clusters: List<List<Reservation>>): List<List<Reservation>> {
         val joined = mutableListOf<List<Reservation>>()
         var i = 0
         while (i < clusters.size) {
             var current = clusters[i]
             while (i + 1 < clusters.size && openDestination(current)?.let { it == departsFrom(clusters[i + 1]) } == true &&
-                daysBetween(current, clusters[i + 1]) <= maxTripDays
+                daysBetween(current, clusters[i + 1]) <= MAX_TRIP_DAYS
             ) {
                 current = current + clusters[++i]
             }
@@ -199,7 +191,7 @@ object TripClusterer {
     private fun awayCity(members: List<Reservation>, cities: Cities): String? {
         val legs = members.filter { it.type.isLeg }.sortedBy { it.dateSpan!!.start }
         val city = cityOfMostNights(legs, cities) ?: cityReachedMostOften(legs, cities) ?: return null
-        return city.split(' ').joinToString(" ") { word -> word.replaceFirstChar { it.titlecase() } }
+        return titleCity(city)
     }
 
     private fun cityOfMostNights(legs: List<Reservation>, cities: Cities): String? {
@@ -228,9 +220,8 @@ object TripClusterer {
     }
 
     private fun destination(members: List<Reservation>, places: PlaceDirectory): String? {
-        val byId = places.places.associateBy { it.placeId }
         val firstLeg = travelLegs(members).firstOrNull() ?: members.minByOrNull { it.dateSpan!!.start }!!
-        val place = byId[firstLeg.toPlaceId]
+        val place = places.byId(firstLeg.toPlaceId)
         return place?.let { it.city ?: it.name }
             ?: firstLeg.parsed.toName?.substringBefore(" - ")?.trim()?.takeIf { it.isNotEmpty() }
             ?: firstLeg.title.takeIf { it.isNotBlank() }

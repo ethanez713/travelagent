@@ -16,6 +16,7 @@ import ledger.ScanNews
 import ledger.TripClusterer
 import ledger.TripView
 import ledger.WallTime
+import ledger.displayName
 import ledger.headline
 import ledger.usDate
 import ledger.usLine
@@ -25,13 +26,13 @@ typealias Act = ((Ledger) -> Ledger) -> Unit
 
 /**
  * A suggested trip is rebuilt, with a fresh id, each time the dashboard is; its name is what
- * holds still, and keeping it stores a trip under that same name.
+ * holds still. Keeping it stores the trip under the id it was shown with.
  */
 val TripView.key: String get() = if (suggested) SUGGESTED + trip.name else trip.id
 
 fun Dashboard.trip(key: String): TripView? {
     val all = upcoming + past
-    return all.firstOrNull { it.key == key } ?: all.firstOrNull { SUGGESTED + it.trip.name == key }
+    return all.firstOrNull { it.key == key || it.trip.id == key }
 }
 
 fun TripView.suggestion() = TripClusterer.Suggestion(trip, members)
@@ -51,7 +52,7 @@ val ItemResult.isMarked: Boolean
     get() = item != null && (state == ItemResult.State.NOT_NEEDED || state == ItemResult.State.HANDLED)
 
 fun InboxItem.File.proposalLine(): String =
-    reservation.usWhen() + " → " + (proposed?.name ?: "no trip yet")
+    reservation.usWhen() + " → " + (proposed?.displayName ?: "no trip yet")
 
 fun InboxItem.headline(): String = when (this) {
     is InboxItem.File -> reservation.headline()

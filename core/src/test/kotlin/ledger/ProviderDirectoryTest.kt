@@ -58,15 +58,6 @@ class ProviderDirectoryTest {
     }
 
     @Test
-    fun `a hand-edited row overrides the built-in it shares an id with`() {
-        val edited = ProviderDirectory.builtIn.mergedWith(
-            listOf(Provider("provider_ihg", "IHG", ProviderKind.HOTEL, listOf("ihg.com", "ihgrewards.test")))
-        )
-        assertEquals("provider_ihg", edited.resolve("mail.ihgrewards.test", null))
-        assertEquals(ProviderDirectory.BUILT_IN.size, edited.providers.size)
-    }
-
-    @Test
     fun `a personal mail host is not a vendor`() {
         // A forward whose innermost message is a person leaves their mail host as the only
         // sender. Keying on it puts unrelated bookings under one id and ranks `provider_gmail`

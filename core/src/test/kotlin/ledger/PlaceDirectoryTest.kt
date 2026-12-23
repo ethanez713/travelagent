@@ -29,32 +29,9 @@ class PlaceDirectoryTest {
     }
 
     @Test
-    fun `the table covers airports only, which is why a hand-edited row is the other half`() {
-        assertNull(airports.resolve("Moynihan Train Hall"))
-
-        val edited = airports.mergedWith(listOf(Place(
-            placeId = "place_penn_station",
-            name = "Moynihan Train Hall",
-            kind = PlaceKind.STATION,
-            timezone = "America/New_York",
-            aliases = listOf("New York, NY - Moynihan Train Hall at Penn Sta."),
-            verified = true,
-        )))
-
-        assertEquals("place_penn_station", edited.resolve("Moynihan Train Hall")?.placeId)
-        assertEquals(
-            "America/New_York",
-            edited.resolve("New York, NY - Moynihan Train Hall at Penn Sta.")?.timezone,
-        )
-    }
-
-    @Test
     fun `a name that only differs after a dash still resolves`() {
-        val edited = airports.mergedWith(listOf(
-            Place("place_union_station", "Chicago, IL", kind = PlaceKind.STATION,
-                timezone = "America/New_York", verified = true),
-        ))
-        assertEquals("place_union_station", edited.resolve("Chicago, IL - Union Station")?.placeId)
+        val station = PlaceDirectory(listOf(Place("place_union_station", "Chicago, IL")))
+        assertEquals("place_union_station", station.resolve("Chicago, IL - Union Station")?.placeId)
     }
 
     @Test

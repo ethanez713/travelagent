@@ -1,6 +1,9 @@
 package ledger
 
-/** `[a-z0-9_]+`, so `;` and `:` can delimit id lists. */
+import java.security.SecureRandom
+import java.time.Instant
+
+/** `[a-z0-9_]+`. */
 internal fun slug(text: String) = text.lowercase()
     .map { if (it in 'a'..'z' || it in '0'..'9') it else '_' }
     .joinToString("")
@@ -9,7 +12,7 @@ internal fun slug(text: String) = text.lowercase()
 
 /**
  * ULIDs. Ten characters of millisecond timestamp then sixteen of randomness, Crockford base32 —
- * so ids sort by creation time and `ORDER BY id` needs no sequence column beside it.
+ * so ids sort by creation time.
  *
  * An id is minted once and never derived from row content: a content-derived id changes when a
  * flight number is corrected or a parser is fixed, orphaning the row it was identifying — which
@@ -17,9 +20,9 @@ internal fun slug(text: String) = text.lowercase()
  */
 object Ulid {
     private const val ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
-    private val random = java.security.SecureRandom()
+    private val random = SecureRandom()
 
-    fun next(now: java.time.Instant = java.time.Instant.now()): String {
+    fun next(now: Instant = Instant.now()): String {
         val characters = CharArray(26)
         var remaining = now.toEpochMilli()
         for (position in 9 downTo 0) {
@@ -30,7 +33,7 @@ object Ulid {
         return String(characters)
     }
 
-    fun reservationId(now: java.time.Instant = java.time.Instant.now()) = "reservation_" + next(now)
+    fun reservationId(now: Instant = Instant.now()) = "reservation_" + next(now)
 
-    fun tripId(now: java.time.Instant = java.time.Instant.now()) = "trip_" + next(now)
+    fun tripId(now: Instant = Instant.now()) = "trip_" + next(now)
 }

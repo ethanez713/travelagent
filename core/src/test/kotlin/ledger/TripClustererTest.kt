@@ -7,13 +7,13 @@ import kotlin.test.assertTrue
 
 class TripClustererTest {
 
-    private val places = PlaceDirectory.airports
+    private val homeless = Cities(PlaceDirectory.airports, emptyList())
 
     private fun suggest(vararg parsed: ParsedReservation, taken: Set<String> = emptySet()) =
         TripClusterer.suggest(
             parsed.mapIndexed { i, p -> reservation(p, messageId = "m$i") },
-            places,
-            takenNames = taken,
+            homeless,
+            taken,
         )
 
     private val home = Cities(PlaceDirectory.airports, listOf("Chicago"))
@@ -21,8 +21,7 @@ class TripClustererTest {
     private fun suggestHome(vararg parsed: ParsedReservation) =
         TripClusterer.suggest(
             parsed.mapIndexed { i, p -> reservation(p, messageId = "m$i") },
-            places,
-            cities = home,
+            home,
         )
 
     private val outbound = flight(departure = "2026-11-03T11:20")
@@ -82,7 +81,7 @@ class TripClustererTest {
     @Test
     fun `reservations already on a trip are left alone`() {
         val claimed = reservation(outbound).copy(tripId = "trip_narita")
-        assertTrue(TripClusterer.suggest(listOf(claimed), places).isEmpty())
+        assertTrue(TripClusterer.suggest(listOf(claimed), homeless).isEmpty())
     }
 
     @Test

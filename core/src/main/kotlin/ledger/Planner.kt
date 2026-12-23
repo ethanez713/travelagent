@@ -21,13 +21,6 @@ object Planner {
         ).firstOrNull()?.trip
     }
 
-    fun suggest(
-        unfiled: List<Reservation>,
-        cities: Cities,
-        takenNames: Set<String>,
-    ): List<TripClusterer.Suggestion> =
-        TripClusterer.suggest(unfiled, cities.places, takenNames = takenNames, cities = cities)
-
     private data class Ranked(val trip: Trip, val span: ClosedRange<LocalDate>, val realOverlap: Boolean)
 
     private data class Window(val candidate: ClosedRange<LocalDate>, val real: ClosedRange<LocalDate>)
@@ -42,11 +35,11 @@ object Planner {
             return Window(closed, closed)
         }
         if (start != null && trip.plannedEnd == null) {
-            val open = start..start.plusDays(TripClusterer.DEFAULT_MAX_TRIP_DAYS)
+            val open = start..start.plusDays(TripClusterer.MAX_TRIP_DAYS)
             return Window(open, start..start)
         }
         if (end != null && trip.plannedStart == null) {
-            val open = end.minusDays(TripClusterer.DEFAULT_MAX_TRIP_DAYS)..end
+            val open = end.minusDays(TripClusterer.MAX_TRIP_DAYS)..end
             return Window(open, end..end)
         }
         return null

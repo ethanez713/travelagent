@@ -2,14 +2,10 @@ package ledger
 
 import kotlinx.serialization.Serializable
 
-/** Every enum here is closed and its wire form is the value written into a sheet cell. */
+/** [wire] is the spelling used outside the code: dedup keys, reports, logs and labels. */
 interface WireEnum {
     val wire: String
 }
-
-private inline fun <reified E> parse(wire: String, values: Array<E>): E where E : Enum<E>, E : WireEnum =
-    values.firstOrNull { it.wire == wire }
-        ?: throw IllegalArgumentException("not a ${E::class.simpleName}: '$wire'")
 
 @Serializable
 enum class ReservationType(override val wire: String) : WireEnum {
@@ -24,42 +20,22 @@ enum class ReservationType(override val wire: String) : WireEnum {
     companion object {
         val TRAVEL = setOf(FLIGHT, RAIL, BUS, CAR, FERRY)
         val LEG = setOf(FLIGHT, RAIL, BUS, FERRY)
-        fun of(wire: String) = parse(wire, entries.toTypedArray())
     }
 }
 
 @Serializable
 enum class BookingStatus(override val wire: String) : WireEnum {
     CONFIRMED("confirmed"), HELD("held"), CANCELLED("cancelled");
-
-    companion object { fun of(wire: String) = parse(wire, entries.toTypedArray()) }
 }
 
 @Serializable
 enum class ParseConfidence(override val wire: String) : WireEnum {
     CONFIRMED("confirmed"), REVIEW("review"), UNPARSED("unparsed"), MANUAL("manual");
-
-    companion object { fun of(wire: String) = parse(wire, entries.toTypedArray()) }
 }
 
 @Serializable
 enum class Precision(override val wire: String) : WireEnum {
     DATE("date"), DATETIME("datetime");
-
-    companion object { fun of(wire: String) = parse(wire, entries.toTypedArray()) }
-}
-
-enum class TripStatus(override val wire: String) : WireEnum {
-    IDEA("idea"), DRAFT("draft"), BOOKED("booked");
-
-    companion object { fun of(wire: String) = parse(wire, entries.toTypedArray()) }
-}
-
-enum class ProviderKind(override val wire: String) : WireEnum {
-    AIRLINE("airline"), HOTEL("hotel"), RAIL("rail"), BUS("bus"), CAR("car"),
-    FERRY("ferry"), AGENCY("agency"), VENUE("venue"), OTHER("other");
-
-    companion object { fun of(wire: String) = parse(wire, entries.toTypedArray()) }
 }
 
 /** Why two or more rows might be one booking, and a human has to say. */
@@ -72,13 +48,4 @@ enum class MergeReason(override val wire: String) : WireEnum {
 
     /** A cancelled booking and the one bought to replace it, under a wholly new reference. */
     REPLACEMENT("replacement");
-
-    companion object { fun of(wire: String) = parse(wire, entries.toTypedArray()) }
-}
-
-enum class PlaceKind(override val wire: String) : WireEnum {
-    AIRPORT("airport"), STATION("station"), PORT("port"), CITY("city"),
-    LODGING("lodging"), VENUE("venue"), OTHER("other");
-
-    companion object { fun of(wire: String) = parse(wire, entries.toTypedArray()) }
 }

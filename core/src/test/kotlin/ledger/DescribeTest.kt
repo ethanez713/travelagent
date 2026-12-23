@@ -221,6 +221,5 @@ class DescribeTest {
         checklist = TripChecklist(emptyList()),
         done = 0,
         total = 0,
-        firstMissing = null,
     )
 }

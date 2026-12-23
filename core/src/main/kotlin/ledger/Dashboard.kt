@@ -14,7 +14,6 @@ data class TripView(
     val checklist: TripChecklist,
     val done: Int,
     val total: Int,
-    val firstMissing: ItemResult?,
     /** Inbox bookings proposed for this trip; a suggested trip's are its members. */
     val pending: List<Reservation> = emptyList(),
     val stops: List<Stop> = emptyList(),
@@ -27,8 +26,6 @@ sealed class InboxItem {
     data class File(
         val reservation: Reservation,
         val proposed: Trip?,
-        val proposedIsSuggested: Boolean,
-        val proposedIsDraft: Boolean = false,
     ) : InboxItem()
 
     data class Change(
@@ -50,7 +47,7 @@ data class Dashboard(
     val unread: List<UnreadMail>,
     /** New reservations from [Ledger.lastScan] that are still in the ledger, in that order. */
     val news: List<NewsBooking> = emptyList(),
-    /** Unreadable mail [Ledger.lastScan] added. */
+    /** Unreadable mail [Ledger.lastScan] added that is still in [unread]. */
     val newsUnread: List<String> = emptyList(),
 ) {
     val unreadCount: Int get() = unread.size
@@ -71,7 +68,6 @@ data class Dashboard(
             val draftViews = draftTrips.map { trip ->
                 view(trip, emptyList(), cities, ledger, suggested = false)
             }
-            val draftIds = (ledger.trips + draftTrips).filter { it.draft }.map { it.id }.toSet()
             val inboxTravel = ledger.reservations.filter { r ->
                 val effective = r.effective()
                 r.filing == Filing.INBOX && r.supersededBy == null &&
@@ -83,7 +79,7 @@ data class Dashboard(
             }
             val unproposed = inboxTravel.filter { proposed[it] == null && !it.loose }
             val taken = ledger.trips.map { it.name }.toSet()
-            val suggestions = Planner.suggest(unproposed, cities, taken)
+            val suggestions = TripClusterer.suggest(unproposed, cities, taken)
                 .filterNot { suggestion -> suggestion.members.all { it.isOver(today) } }
             val suggestionOf = suggestions.flatMap { suggestion ->
                 suggestion.members.map { it.reservationId to suggestion }
@@ -93,12 +89,7 @@ data class Dashboard(
             }
             val cutoff = today.minusDays(7)
             val files = inboxTravel.map { reservation ->
-                val trip = proposed[reservation]
-                if (trip != null) InboxItem.File(reservation, trip, trip.suggested, trip.id in draftIds)
-                else {
-                    val suggestion = suggestionOf[reservation.reservationId]
-                    InboxItem.File(reservation, suggestion?.trip, suggestion != null)
-                }
+                InboxItem.File(reservation, proposed[reservation] ?: suggestionOf[reservation.reservationId]?.trip)
             }
             val pendingOf = files.filter { it.proposed != null }
                 .groupBy({ it.proposed!!.id }, { it.reservation })
@@ -112,6 +103,15 @@ data class Dashboard(
             val ignored = ledger.ignoredSenders
             val byId = ledger.reservations.associateBy { it.reservationId }
             val views = upcomingSorted + pastSorted
+            val unread = ledger.unread
+                .filter { it.state == UnreadMail.State.NEW }
+                .filter { mail ->
+                    mail.flagged ||
+                        (mail.senderDomain?.lowercase(Locale.ROOT) !in ignored &&
+                            !Suppression.isNonTravelSender(mail.senderDomain))
+                }
+                .sortedWith(compareByDescending<UnreadMail> { it.flagged }.thenByDescending { it.receivedAt })
+            val unreadKeys = unread.mapTo(HashSet()) { it.messageKey }
             // A loose booking is never clustered, so hiding it once it is over would leave it nowhere.
             return Dashboard(
                 upcoming = upcomingSorted,
@@ -120,20 +120,11 @@ data class Dashboard(
                 toSort = changes + files.filter { file ->
                     file.proposed?.id !in upcomingIds && (file.reservation.loose || !file.reservation.isOver(today))
                 },
-                unread = ledger.unread
-                    .filter { it.state == UnreadMail.State.NEW }
-                    .filter { mail ->
-                        mail.flagged ||
-                            (mail.senderDomain?.lowercase(Locale.ROOT) !in ignored &&
-                                !Suppression.isNonTravelSender(mail.senderDomain))
-                    }
-                    .sortedWith(
-                        compareByDescending<UnreadMail> { it.flagged }.thenByDescending { it.receivedAt },
-                    ),
+                unread = unread,
                 news = ledger.lastScan?.reservationIds.orEmpty().distinct().mapNotNull { byId[it] }.map { reservation ->
                     NewsBooking(reservation, whereNews(reservation, files, views, upcomingIds))
                 },
-                newsUnread = ledger.lastScan?.unreadKeys.orEmpty(),
+                newsUnread = ledger.lastScan?.unreadKeys.orEmpty().filter { it in unreadKeys },
             )
         }
 
@@ -157,13 +148,12 @@ data class Dashboard(
                 if (host == null) "on no trip" else "during trip ${host.title}"
             }
             else -> {
-                val file = files.find { it.reservation.reservationId == reservation.reservationId }
-                val proposed = file?.proposed
+                val proposed = files.find { it.reservation.reservationId == reservation.reservationId }?.proposed
+                val title = views.find { it.trip.id == proposed?.id }?.title
                 when {
-                    file != null && proposed != null && file.proposedIsSuggested ->
-                        "in a suggested trip ${proposed.displayName}"
-                    file != null && proposed != null && proposed.id in upcomingIds ->
-                        "waiting to be added to trip ${proposed.displayName}"
+                    proposed == null -> "to sort"
+                    proposed.suggested -> "in a suggested trip $title"
+                    proposed.id in upcomingIds -> "waiting to be added to trip $title"
                     else -> "to sort"
                 }
             }
@@ -229,7 +219,6 @@ data class Dashboard(
                 checklist = checklist,
                 done = done,
                 total = checklist.items.size,
-                firstMissing = checklist.items.firstOrNull { it.state == ItemResult.State.MISSING },
                 stops = stops,
                 title = tripTitle(trip, stops),
             )

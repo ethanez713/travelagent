@@ -17,8 +17,8 @@ import kotlinx.serialization.UseSerializers
  * A wall time and how precisely it is known. Lodging check-in is a date; a departure is a
  * datetime, and the difference decides whether an overlap between two rows means anything.
  *
- * `timezone` is an IANA name or null. Phase 1 leaves it null for anything derived from an
- * ISO offset, because an offset cannot be turned back into a zone.
+ * `timezone` is an IANA name, or null when nothing but an ISO offset was stated and the place is
+ * unknown: an offset cannot be turned back into a zone.
  */
 @Serializable
 data class WallTime(
@@ -43,15 +43,26 @@ data class WallTime(
         fun dateTime(t: LocalDateTime, timezone: String? = null) =
             WallTime(t, Precision.DATETIME, timezone)
 
-        /** Reads back a cell written by [render]; null for an empty or unreadable cell. */
-        fun parse(cell: String?, timezone: String? = null): WallTime? {
-            val text = cell?.trim().orEmpty()
+        /** Reads text written by [render]; null when it is empty or not that. */
+        fun parse(rendered: String?, timezone: String? = null): WallTime? {
+            val text = rendered?.trim().orEmpty()
             if (text.isEmpty()) return null
             return runCatching { dateTime(LocalDateTime.parse(text, DATETIME), timezone) }
                 .recoverCatching { date(LocalDate.parse(text, DATE), timezone) }
                 .getOrNull()
         }
     }
+}
+
+/**
+ * Whether [end] cannot follow [start]. A leg may land at an earlier clock than it left by, and on
+ * the previous date across the date line, so only a larger step back is a mistake.
+ */
+fun endsBeforeStart(type: ReservationType, start: WallTime?, end: WallTime?): Boolean {
+    if (start == null || end == null) return false
+    if (type.isLeg) return end.date < start.date.minusDays(1)
+    if (start.precision == Precision.DATE || end.precision == Precision.DATE) return end.date < start.date
+    return end.value < start.value
 }
 
 /** What an extractor recovered from one message. Carries no identity of its own. */
@@ -94,18 +105,18 @@ data class MessageOrigin(
     val link: String get() = "https://mail.google.com/mail/?authuser=$accountEmail#all/$messageId"
 }
 
-/** One row of the `Reservations` tab. The tool owns every column. */
+/** One booking, as read and as you corrected it. */
 @Serializable
 data class Reservation(
     /** Opaque, minted once, immutable — never derived from content. */
     val reservationId: String,
-    /** Every dedup key this row answers to. App-owned and additive: a match unions, never replaces. */
+    /** Every dedup key this row answers to. Additive: a match unions, never replaces. */
     val naturalKeys: List<String>,
     val parsed: ParsedReservation,
     val origin: MessageOrigin?,
-    /** Into `Providers`, normalised. Null only when nothing named a vendor at all. */
+    /** From [ProviderDirectory]. Null only when nothing named a vendor at all. */
     val providerId: String? = null,
-    /** Into `Places`. Null when the parse named somewhere the directory does not hold. */
+    /** From [PlaceDirectory]. Null when the parse named somewhere the directory does not hold. */
     val fromPlaceId: String? = null,
     val toPlaceId: String? = null,
     val tripId: String? = null,

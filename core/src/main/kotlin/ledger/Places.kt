@@ -3,30 +3,20 @@ package ledger
 import java.text.Normalizer
 import java.util.zip.GZIPInputStream
 
-/** An airport or other place a reservation names, with the zone its wall times are in. */
+/** An airport a reservation can name, with the zone its wall times are in. */
 data class Place(
     val placeId: String,
     val name: String,
-    val kind: PlaceKind = PlaceKind.OTHER,
     val airportCode: String? = null,
     val city: String? = null,
-    val country: String? = null,
-    val latitude: Double? = null,
-    val longitude: Double? = null,
     val timezone: String? = null,
-    val aliases: List<String> = emptyList(),
-    /** `FALSE` on a row ingest created, until you confirm it. */
-    val verified: Boolean = false,
 )
 
 /**
  * Place identity, so continuity checks compare ids rather than strings — `Denver` against `DEN`
  * against `Denver International` by name invents gaps and misses real ones.
  *
- * Resolution order is **exact airport code, then exact alias or name, then nothing**. Geographic
- * proximity is deliberately not in the path: it would need coordinates on every place to save a
- * handful of review items across a ledger that will hold perhaps fifty places in its life. The
- * coordinates are there for display.
+ * Resolution order is **exact airport code, then exact name, then nothing**.
  *
  * The airport table is 9,000-odd rows resolved to IANA zones at build time (tools/places).
  * It is the only timezone source in the project, which is why a resolved place fills a
@@ -39,16 +29,18 @@ class PlaceDirectory(val places: List<Place>) {
         .toMap()
 
     private val byName: Map<String, Place> = places
-        .flatMap { place -> (listOf(place.name) + place.aliases).map { slug(it) to place } }
+        .map { place -> slug(place.name) to place }
         .filterNot { it.first.isEmpty() }
         .toMap()
 
-    /** Every city an airport serves: lower case, unaccented, up to any `/`. */
+    private val byId: Map<String, Place> = places.associateBy { it.placeId }
+
+    /** Every city an airport serves, up to any `/`, in the form [Cities] compares. */
     val cityNames: Set<String> by lazy {
-        places.mapNotNull { place ->
-            place.city?.substringBefore('/')?.trim()?.lowercase()?.let(::unaccented)?.takeIf { it.isNotEmpty() }
-        }.toSet()
+        places.mapNotNullTo(HashSet()) { place -> place.city?.substringBefore('/')?.let(Cities::spelling) }
     }
+
+    fun byId(placeId: String?): Place? = placeId?.let(byId::get)
 
     /** `Tokyo Narita (NRT)`, `SFO`, `New York, NY - Moynihan Train Hall` — whatever a parse read. */
     fun resolve(name: String?): Place? {
@@ -66,9 +58,6 @@ class PlaceDirectory(val places: List<Place>) {
         PARENTHESISED.find(text)?.groupValues?.get(1)?.let { return it.uppercase() }
         return text.takeIf { BARE_CODE.matches(it) }?.uppercase()
     }
-
-    fun mergedWith(edited: List<Place>): PlaceDirectory =
-        PlaceDirectory((places + edited).associateBy { it.placeId }.values.toList())
 
     companion object {
         const val PREFIX = "place_"
@@ -124,14 +113,9 @@ class PlaceDirectory(val places: List<Place>) {
                 // resolves two of them to the third's timezone.
                 placeId = PREFIX + slug(iata),
                 name = f[1],
-                kind = PlaceKind.AIRPORT,
                 airportCode = iata,
                 city = f[2].takeIf { it.isNotBlank() },
-                country = f[3].takeIf { it.isNotBlank() },
-                latitude = f[4].toDoubleOrNull(),
-                longitude = f[5].toDoubleOrNull(),
                 timezone = f[6].takeIf { it.isNotBlank() },
-                verified = true,
             )
         }
 

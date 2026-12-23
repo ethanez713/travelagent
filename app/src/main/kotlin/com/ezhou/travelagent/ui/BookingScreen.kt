@@ -35,6 +35,7 @@ import ledger.ReservationType
 import ledger.TripView
 import ledger.UnreadMail
 import ledger.WallTime
+import ledger.endsBeforeStart
 import ledger.headline
 import ledger.standing
 import ledger.usDateLine
@@ -180,8 +181,22 @@ private fun FieldSheet(reservation: Reservation, field: EditableField, act: Act,
                 }
             }
         } else if (timed) {
-            PickField(field.label, picked?.spoken().orEmpty(), "Choose date", null, onClick = { picking = true })
-            AppButton("Save", Modifier.fillMaxWidth(), ButtonKind.PRIMARY, enabled = picked != null) {
+            val ordered = if (field == EditableField.START) !endsBeforeStart(shown.type, picked, shown.end)
+            else !endsBeforeStart(shown.type, shown.start, picked)
+            PickField(
+                field.label,
+                picked?.spoken().orEmpty(),
+                "Choose date",
+                if (ordered) null else "Ends before it starts",
+                onClick = { picking = true },
+            )
+            // The start can still be saved: moving a whole booking later has to begin with one of the two.
+            AppButton(
+                "Save",
+                Modifier.fillMaxWidth(),
+                ButtonKind.PRIMARY,
+                enabled = picked != null && (ordered || field == EditableField.START),
+            ) {
                 val value = picked?.render() ?: return@AppButton
                 act { Actions.edit(it, id, field, value) }
                 onDismiss()
@@ -237,7 +252,7 @@ fun BookingFormSheet(
     val car = type == ReservationType.CAR
     val begins = start?.let { if (stay) WallTime.date(it.date, it.timezone) else it }
     val finishes = end?.let { if (stay) WallTime.date(it.date, it.timezone) else it }
-    val ordered = begins == null || finishes == null || finishes.value >= begins.value
+    val ordered = !endsBeforeStart(type, begins, finishes)
 
     Sheet("Add booking", onDismiss) {
         prefill?.let { mail ->

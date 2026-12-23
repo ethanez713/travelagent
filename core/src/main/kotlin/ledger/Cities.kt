@@ -28,8 +28,7 @@ class Cities(
         }
     }
 
-    private val knownSpellings: Set<String> =
-        places.cityNames.mapNotNull(::spelling).toSet() + aliasOf.keys + aliasOf.values
+    private val aliasedCities: Set<String> = aliasOf.values.toSet()
 
     private val regionOf: Map<String, String> = regions.flatMap { region ->
         region.places.mapNotNull(::placeCity).map { it to region.name.trim().lowercase(Locale.ROOT) }
@@ -65,7 +64,6 @@ class Cities(
 
     private fun namedAirport(text: String): String? {
         val place = places.resolve(text) ?: return null
-        if (place.kind != PlaceKind.AIRPORT) return null
         return place.airportCode?.let { cityForCode(it) }
     }
 
@@ -86,16 +84,6 @@ class Cities(
 
     private fun normalize(raw: String): String? = spelling(raw)?.let(::leadingCity)
 
-    private fun spelling(raw: String): String? {
-        val stripped = raw.replace(PARENTHETICAL, " ")
-        val comma = stripped.indexOf(',')
-        val dash = stripped.indexOf(" - ")
-        val cut = listOf(comma, dash).filter { it >= 0 }.minOrNull()
-        val head = if (cut == null) stripped else stripped.substring(0, cut)
-        val collapsed = unaccented(head.lowercase(Locale.ROOT)).replace(WHITESPACE, " ").trim()
-        return collapsed.takeIf { it.isNotEmpty() }
-    }
-
     /**
      * `washington dc` and `porto campanha` name a city and then say more. A metro is taken
      * first, because the airport table also lists `Washington DC` as a city of its own; after
@@ -107,12 +95,25 @@ class Cities(
         val words = text.split(' ')
         for (count in words.size downTo 1) {
             val head = words.take(count).joinToString(" ")
-            if (head.length >= SHORTEST_CITY && head in knownSpellings) return aliasOf[head] ?: head
+            if (head.length >= SHORTEST_CITY && isCity(head)) return aliasOf[head] ?: head
         }
         return aliasOf[text] ?: text
     }
 
+    private fun isCity(name: String) = name in places.cityNames || name in aliasOf || name in aliasedCities
+
     companion object {
+        /** The form cities are compared in: lower case, unaccented, without whatever follows the name. */
+        internal fun spelling(raw: String): String? {
+            val stripped = raw.replace(PARENTHETICAL, " ")
+            val comma = stripped.indexOf(',')
+            val dash = stripped.indexOf(" - ")
+            val cut = listOf(comma, dash).filter { it >= 0 }.minOrNull()
+            val head = if (cut == null) stripped else stripped.substring(0, cut)
+            val collapsed = unaccented(head.lowercase(Locale.ROOT)).replace(WHITESPACE, " ").trim()
+            return collapsed.takeIf { it.isNotEmpty() }
+        }
+
         private val PAREN = Regex("""\(([A-Za-z]{3})\)""")
 
         /** An administrative note (`FI`, `Cologne`), not part of the city. */

@@ -4,9 +4,7 @@ package ledger
 data class Provider(
     val providerId: String,
     val displayName: String,
-    val kind: ProviderKind = ProviderKind.OTHER,
     val domains: List<String> = emptyList(),
-    val notes: String? = null,
 )
 
 /**
@@ -54,10 +52,6 @@ class ProviderDirectory(val providers: List<Provider>) {
             ?.second
     }
 
-    /** Merges hand-edited rows over the built-ins, by `provider_id`. */
-    fun mergedWith(edited: List<Provider>): ProviderDirectory =
-        ProviderDirectory((providers + edited).associateBy { it.providerId }.values.toList())
-
     companion object {
         const val PREFIX = "provider_"
 
@@ -98,29 +92,21 @@ class ProviderDirectory(val providers: List<Provider>) {
         }
 
         /**
-         * Seeded at sheet creation and editable from there on. Every row is a vendor this
-         * mailbox was measured to use whose mail derivation alone would key
-         * under more than one id.
+         * Every row is a vendor whose mail derivation alone would key under more than one id.
          */
         val BUILT_IN = listOf(
-            Provider("provider_amtrak", "Amtrak", ProviderKind.RAIL, listOf("amtrak.com")),
-            Provider("provider_southwest", "Southwest Airlines", ProviderKind.AIRLINE,
-                listOf("southwest.com", "iflyswa.com")),
-            Provider("provider_united", "United Airlines", ProviderKind.AIRLINE,
-                listOf("united.com", "unitedairlines.com")),
-            Provider("provider_capital_one_travel", "Capital One Travel", ProviderKind.AGENCY,
-                listOf("capitalonetravel.com", "capitalonebooking.com"),
-                "Books through partners, so its mail arrives under two unrelated domains"),
-            Provider("provider_booking_com", "Booking.com", ProviderKind.AGENCY, listOf("booking.com")),
-            Provider("provider_airbnb", "Airbnb", ProviderKind.AGENCY, listOf("airbnb.com")),
-            Provider("provider_vrbo", "Vrbo", ProviderKind.AGENCY, listOf("vrbo.com", "homeaway.com")),
-            Provider("provider_ihg", "IHG Hotels & Resorts", ProviderKind.HOTEL, listOf("ihg.com")),
-            Provider("provider_ryanair", "Ryanair", ProviderKind.AIRLINE,
-                listOf("ryanair.com", "ryanairemail.com")),
-            Provider("provider_tap", "TAP Air Portugal", ProviderKind.AIRLINE,
-                listOf("flytap.com", "tapairportugal.com")),
-            Provider("provider_avis", "Avis", ProviderKind.CAR, listOf("avis.com")),
-            Provider("provider_expedia", "Expedia", ProviderKind.AGENCY, listOf("expedia.com")),
+            Provider("provider_amtrak", "Amtrak", listOf("amtrak.com")),
+            Provider("provider_southwest", "Southwest Airlines", listOf("southwest.com", "iflyswa.com")),
+            Provider("provider_united", "United Airlines", listOf("united.com", "unitedairlines.com")),
+            Provider("provider_capital_one_travel", "Capital One Travel", listOf("capitalonetravel.com", "capitalonebooking.com")),
+            Provider("provider_booking_com", "Booking.com", listOf("booking.com")),
+            Provider("provider_airbnb", "Airbnb", listOf("airbnb.com")),
+            Provider("provider_vrbo", "Vrbo", listOf("vrbo.com", "homeaway.com")),
+            Provider("provider_ihg", "IHG Hotels & Resorts", listOf("ihg.com")),
+            Provider("provider_ryanair", "Ryanair", listOf("ryanair.com", "ryanairemail.com")),
+            Provider("provider_tap", "TAP Air Portugal", listOf("flytap.com", "tapairportugal.com")),
+            Provider("provider_avis", "Avis", listOf("avis.com")),
+            Provider("provider_expedia", "Expedia", listOf("expedia.com")),
         )
 
         val builtIn = ProviderDirectory(BUILT_IN)

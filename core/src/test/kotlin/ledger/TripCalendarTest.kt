@@ -28,7 +28,6 @@ class TripCalendarTest {
             checklist = TripChecklist(emptyList()),
             done = 0,
             total = 0,
-            firstMissing = null,
             stops = stops,
             title = title ?: trip.displayName,
         )

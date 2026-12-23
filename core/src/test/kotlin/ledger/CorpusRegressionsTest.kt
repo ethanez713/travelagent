@@ -55,7 +55,7 @@ class CorpusRegressionsTest {
     fun `a leg with no stated origin still opens a trip, named for where it went`() {
         val out = reservation(train("4161", "2026-07-30", null, "NYP"), "m1")
         val back = reservation(train("604", "2026-08-03", "New York, NY", "Chicago, IL"), "m2")
-        val trip = TripClusterer.suggest(listOf(out, back), PlaceDirectory.airports, cities = home).single()
+        val trip = TripClusterer.suggest(listOf(out, back), home).single()
         assertEquals("2026-07 New York", trip.trip.name)
         assertEquals(2, trip.members.size)
     }
@@ -79,7 +79,7 @@ class CorpusRegressionsTest {
         val spain = reservation(flight("TP", "263", "2026-08-09T10:55", "S", from = "MDW", to = "LIS"), "m1")
         val stay = reservation(lodging(checkIn = "2026-08-13", checkOut = "2026-08-15"), "m2")
         val nextTrip = reservation(flight("WN", "5286", "2026-08-23T10:55", "N", from = "ORD", to = "PDX"), "m3")
-        val trips = TripClusterer.suggest(listOf(spain, stay, nextTrip), PlaceDirectory.airports, cities = home)
+        val trips = TripClusterer.suggest(listOf(spain, stay, nextTrip), home)
         assertEquals(listOf(2, 1), trips.map { it.members.size })
     }
 
@@ -89,7 +89,7 @@ class CorpusRegressionsTest {
         val outbound = reservation(flight("TP", "263", "2026-08-09T00:00", "S", from = "MDW", to = "LIS"), "m2")
         val copy = reservation(flight("TP", "263", "2026-08-09T00:00", "T", from = "MDW", to = "LIS"), "m3")
         val stay = reservation(lodging(checkIn = "2026-08-13", checkOut = "2026-08-15"), "m4")
-        val trips = TripClusterer.suggest(listOf(onward, outbound, copy, stay), PlaceDirectory.airports, cities = home)
+        val trips = TripClusterer.suggest(listOf(onward, outbound, copy, stay), home)
         assertEquals(listOf(4), trips.map { it.members.size })
     }
 
@@ -108,7 +108,7 @@ class CorpusRegressionsTest {
     fun `a trip whose only leg comes home is named for where it left from`() {
         val back = reservation(flight("WN", "3283", "2026-09-28T18:00", "X", from = "PDX", to = "ORD"))
         assertEquals("2026-09 Portland",
-            TripClusterer.suggest(listOf(back), PlaceDirectory.airports, cities = home).single().trip.name)
+            TripClusterer.suggest(listOf(back), home).single().trip.name)
     }
 
     @Test
@@ -120,7 +120,7 @@ class CorpusRegressionsTest {
             reservation(train("2151", "2027-02-03", "NYP", "CHI", "A2"), "m4"),
         )
         assertEquals("2027-01 Denver",
-            TripClusterer.suggest(legs, PlaceDirectory.airports, cities = home).single().trip.name)
+            TripClusterer.suggest(legs, home).single().trip.name)
     }
 
     @Test

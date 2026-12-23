@@ -230,16 +230,16 @@ fun HomeScreen(
         HomeSheet.NewTrip -> TripFormSheet(null, act) { sheet = null }
         is HomeSheet.Plan -> {
             val view = dashboard.trip(open.trip)?.takeIf { it.draft }
-            if (view == null) sheet = null else TripFormSheet(view.trip, act, draft = true) { sheet = null }
+            if (view == null) Close { sheet = null } else TripFormSheet(view.trip, act, draft = true) { sheet = null }
         }
         is HomeSheet.Pending -> {
             val view = dashboard.trip(open.trip)?.takeIf { it.pending.isNotEmpty() }
-            if (view == null) sheet = null else PendingSheet(view, act) { sheet = null }
+            if (view == null) Close { sheet = null } else PendingSheet(view, act) { sheet = null }
         }
         is HomeSheet.Item -> {
             val view = dashboard.trip(open.trip)
             val item = view?.checklist?.items?.firstOrNull { it.id == open.item }
-            if (view == null || item == null) sheet = null
+            if (view == null || item == null) Close { sheet = null }
             else ItemSheet(
                 view, item, act,
                 onBooking = { sheet = null; onBooking(it) },
@@ -248,23 +248,22 @@ fun HomeScreen(
         }
         is HomeSheet.AddBooking -> {
             val view = dashboard.trip(open.trip)
-            if (view == null) sheet = null
+            if (view == null) Close { sheet = null }
             else BookingFormSheet(listOf(view), view.trip.id, prefill = null, act = act, startAs = open.startAs) { sheet = null }
         }
         is HomeSheet.Sort -> {
             val entry = dashboard.toSort.firstOrNull { it.key == open.key }
-            if (entry == null) sheet = null
+            if (entry == null) Close { sheet = null }
             else SortSheet(
                 item = entry,
                 trips = (dashboard.upcoming + dashboard.past).filter { !it.suggested && !it.draft },
-                suggestionFor = { trip -> dashboard.upcoming.firstOrNull { it.suggested && it.trip.id == trip.id } },
                 act = act,
                 onBooking = { sheet = null; onBooking(it) },
             ) { sheet = null }
         }
         is HomeSheet.Flagged -> {
             val mail = dashboard.unread.firstOrNull { it.messageKey == open.key && it.flagged }
-            if (mail == null) sheet = null
+            if (mail == null) Close { sheet = null }
             else BookingFormSheet(
                 // A booking for a trip already over needs no choosing: the past files itself.
                 trips = dashboard.upcoming.filter { !it.suggested && !it.draft },
