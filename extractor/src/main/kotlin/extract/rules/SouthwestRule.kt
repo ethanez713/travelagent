@@ -24,7 +24,7 @@ import java.time.LocalTime
  * DEPARTS
  * PDX 10:55 AM
  * ARRIVES
- * ORD 12:25 PM
+ * ORD 5:05 PM
  * ```
  *
  * Nothing but adjacency relates a value to its label, and the real mail puts a blank line and

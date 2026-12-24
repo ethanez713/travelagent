@@ -5,7 +5,7 @@ import java.util.Locale
 /**
  * City identity for checklist and clustering (docs/SPEC.md "Places compare by city").
  * A metro code resolves to its metro rather than the airport table's municipality, because
- * Dulles and Baltimore are not "not Washington".
+ * Newark is not "not New York".
  */
 class Cities(
     val places: PlaceDirectory,

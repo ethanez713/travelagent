@@ -6,14 +6,14 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class CitiesTest {
-    private val cities = Cities(PlaceDirectory.airports, listOf("Chicago"))
+    private val cities = Cities(PlaceDirectory.airports, listOf("New York"))
 
     @Test
-    fun `chicago codes and names are home`() {
-        assertTrue(cities.isHome("Chicago O'Hare (ORD)"))
-        assertTrue(cities.isHome("MDW"))
-        assertTrue(cities.isHome("Chicago, IL"))
-        assertTrue(cities.isHome("CHI"))
+    fun `new york codes and names are home`() {
+        assertTrue(cities.isHome("New York Kennedy (JFK)"))
+        assertTrue(cities.isHome("EWR"))
+        assertTrue(cities.isHome("New York, NY"))
+        assertTrue(cities.isHome("NYP"))
     }
 
     @Test
@@ -23,13 +23,13 @@ class CitiesTest {
 
     @Test
     fun `an airport outside the metro table uses its city up to the slash`() {
-        assertEquals("portland", cities.cityOf("Portland (PDX)"))
+        assertEquals("cincinnati", cities.cityOf("Cincinnati (CVG)"))
     }
 
     @Test
     fun `a name that opens with a city and says more is that city`() {
-        assertTrue(cities.isHome("Chicago IL"))
-        assertTrue(cities.isHome("Chicago Union Station"))
+        assertTrue(cities.isHome("New York City"))
+        assertTrue(cities.isHome("New York Penn Station"))
         assertEquals("porto", cities.cityOf("Porto Campanha"))
         assertEquals(cities.cityOf("OPO"), cities.cityOf("Porto Campanha"))
         assertEquals("new york", cities.cityOf("New York Penn Station"))

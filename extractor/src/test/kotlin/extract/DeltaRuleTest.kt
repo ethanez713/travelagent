@@ -13,7 +13,7 @@ class DeltaRuleTest {
         assertEquals("DL", leg.carrierCode)
         assertEquals("7461", leg.serviceNumber)
         assertEquals("2026-11-28T15:18", leg.start!!.render())
-        assertEquals("2026-11-28T16:34", leg.end!!.render())
+        assertEquals("2026-11-28T23:34", leg.end!!.render())
         assertEquals("PAE", leg.fromName)
         assertEquals("LGA", leg.toName)
         assertEquals("Q9F2SA", leg.confirmation)

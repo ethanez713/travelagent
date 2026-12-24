@@ -48,7 +48,7 @@ object Report {
         }
         if (summary.failures.isNotEmpty()) {
             appendLine("  ${summary.failures.size} could not be fetched or parsed:")
-            summary.failures.take(5).forEach { appendLine("     ${it.lineSequence().first().take(551)}") }
+            summary.failures.take(5).forEach { appendLine("     ${it.lineSequence().first().take(140)}") }
             if (summary.failures.size > 5) appendLine("     … and ${summary.failures.size - 5} more")
         }
         if (summary.remaining > 0) appendLine("  ${summary.remaining} left for the next run")

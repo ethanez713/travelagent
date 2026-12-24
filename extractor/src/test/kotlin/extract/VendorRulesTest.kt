@@ -47,7 +47,7 @@ class VendorRulesTest {
         assertEquals("5286", flight.serviceNumber)
         assertEquals("TCYTGU", flight.confirmation)
         assertEquals("2026-08-23T10:55", flight.start!!.render())
-        assertEquals("2026-08-23T12:25", flight.end!!.render())
+        assertEquals("2026-08-23T17:05", flight.end!!.render())
         assertEquals("PDX", flight.fromName)
     }
 
@@ -335,7 +335,7 @@ class MoreVendorRulesTest {
             return Fixtures.read(document.copy(textParts = listOf(text))).first().end!!.render()
         }
         assertEquals("2026-08-24T07:25",
-            landing("flight-southwest-itinerary.eml", "10:55 AM" to "11:55 PM", "12:25 PM" to "07:25 AM"))
+            landing("flight-southwest-itinerary.eml", "10:55 AM" to "11:55 PM", "5:05 PM" to "07:25 AM"))
         assertEquals("2026-03-06T05:05",
             landing("flight-capitalone-travel.eml", "10:50 p.m." to "5:05 a.m."))
     }

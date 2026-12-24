@@ -21,7 +21,7 @@ import java.time.LocalDateTime
  * WORCESTER
  * 03:18PM
  * NYC-LAGUARDIA
- * 04:34PM
+ * 11:34PM
  * …
  * Sat 28 Nov 2026PAE-LGA          ← the baggage table: the year and the airport codes
  * ```
