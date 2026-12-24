@@ -7,6 +7,21 @@ missing.** Flights, trains, hotels and cars are grouped into trips. Each trip ge
 there, a way back, a bed every night, the connections between, a car. A night with no hotel shows
 up weeks before you land.
 
+<table>
+  <tr>
+    <td width="25%"><img src="docs/screenshots/home.png" alt="Trips"></td>
+    <td width="25%"><img src="docs/screenshots/trip.png" alt="One trip"></td>
+    <td width="25%"><img src="docs/screenshots/calendar.png" alt="Calendar"></td>
+    <td width="25%"><img src="docs/screenshots/add-booking.png" alt="Add a booking"></td>
+  </tr>
+  <tr>
+    <td valign="top"><b>Trips.</b> What the last scan found, and what each trip still needs. Holidays you might travel on appear as drafts.</td>
+    <td valign="top"><b>One trip.</b> The hotel ends on March 20 and the flight home is on the 21st, so one night has no bed.</td>
+    <td valign="top"><b>Calendar.</b> Each trip by the city you are in, with drafts dashed.</td>
+    <td valign="top"><b>An email it could not read</b> is kept, and you can enter the booking by hand.</td>
+  </tr>
+</table>
+
 There is no server. The app reads your mail on the phone, and nothing leaves it except to Google. No
 hosted model reads an email: bookings come from the markup airlines and hotels put in their mail,
 calendar attachments, and hand-written rules for the vendors that send neither.
