@@ -9,6 +9,8 @@ jsoup = "1.18.1"
 mime4j = "0.8.11"
 junit = "5.11.3"
 junitPlatform = "1.11.3"
+junit4 = "4.13.2"
+robolectric = "4.14.1"
 composeBom = "2024.09.03"
 activityCompose = "1.9.2"
 coreKtx = "1.13.1"
@@ -28,6 +30,8 @@ retrofit-serialization = { module = "com.squareup.retrofit2:converter-kotlinx-se
 jsoup = { module = "org.jsoup:jsoup", version.ref = "jsoup" }
 mime4j-dom = { module = "org.apache.james:apache-mime4j-dom", version.ref = "mime4j" }
 junit-jupiter = { module = "org.junit.jupiter:junit-jupiter", version.ref = "junit" }
+junit4 = { module = "junit:junit", version.ref = "junit4" }
+robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
 junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher", version.ref = "junitPlatform" }
 
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "coreKtx" }

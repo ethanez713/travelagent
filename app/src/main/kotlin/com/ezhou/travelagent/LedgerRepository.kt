@@ -20,7 +20,7 @@ import ledger.LedgerCodec
  * The phone's system of record (docs/SPEC.md, Architecture). One instance per process, so the
  * scan job and the screens serialise on the same lock and see the same state.
  */
-class LedgerRepository private constructor(file: File) {
+class LedgerRepository internal constructor(file: File) {
 
     private val atomic = AtomicFile(file)
     private val mutex = Mutex()

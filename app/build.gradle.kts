@@ -45,6 +45,10 @@ android {
         buildConfig = true
     }
 
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+    }
+
     // The extractor's Apache mime4j jars each carry a build-metadata file of this name.
     packaging {
         resources.excludes += "META-INF/DEPENDENCIES"
@@ -69,4 +73,8 @@ dependencies {
     implementation(libs.appauth)
     implementation(libs.tink.android)
     implementation(libs.androidx.datastore.preferences)
+
+    // Robolectric runs on JUnit 4.
+    testImplementation(libs.junit4)
+    testImplementation(libs.robolectric)
 }
