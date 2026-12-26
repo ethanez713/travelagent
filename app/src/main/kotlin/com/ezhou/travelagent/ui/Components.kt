@@ -215,8 +215,8 @@ fun Toggle(checked: Boolean, onChange: (Boolean) -> Unit, label: String) {
             checkedTrackColor = ink.accent,
             checkedBorderColor = ink.accent,
             uncheckedThumbColor = ink.onAccent,
-            uncheckedTrackColor = ink.borderDefault,
-            uncheckedBorderColor = ink.borderDefault,
+            uncheckedTrackColor = ink.borderStrong,
+            uncheckedBorderColor = ink.borderStrong,
         ),
     )
 }
