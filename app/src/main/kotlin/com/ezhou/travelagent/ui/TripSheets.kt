@@ -63,8 +63,8 @@ fun OpenSheet(sheet: AppSheet, dashboard: Dashboard, ledger: Ledger, phone: Phon
             val mail = sheet.mail?.let { key -> dashboard.unread.firstOrNull { it.messageKey == key } }
             if (sheet.mail != null && mail == null) Close(nav.close)
             // A booking for a trip already over needs no choosing: the past files itself.
-            else BookingFormSheet(
-                sheet, dashboard.tripsToFileOn.filter { it in dashboard.upcoming || it.key == sheet.trip }, mail, phone, act, nav.close,
+            else AddBookingSheet(
+                sheet, ledger, dashboard.tripsToFileOn.filter { it in dashboard.upcoming || it.key == sheet.trip }, mail, phone, act, nav.close,
             )
         }
         is AppSheet.ChooseTrip -> {

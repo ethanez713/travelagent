@@ -15,8 +15,10 @@ an agent surface come later and must not be designed out.
   that trip only.
 - **Change.** I cancel a flight and buy another. The Mail tab shows the new one as a change to the
   old; using the newer keeps the old booking, marked superseded. The checklist never flickers red.
-- **Fix.** A parse is wrong. I edit the field in the app; the correction survives every
-  re-scan, and the source email is one tap away.
+- **Fix.** A parse is wrong. The booking shows the email it was read from beneath what was read, and
+  I correct a detail from its menu; the correction survives every re-scan.
+- **Paste.** I copy the text of a confirmation, paste it, look over what was read, and add it to
+  the trip it fits. What the text did not say is listed as missing, and typing stays possible.
 - **Point at a miss.** The scan overlooked a booking. I label that email *Trip Ledger* in Gmail;
   the next scan lists it in the Mail tab, and I enter it from there.
 - **Look back.** Past trips appear grouped without asking me, and I edit them the same as
@@ -30,7 +32,11 @@ an agent surface come later and must not be designed out.
 No party other than Google receives trip content, and no hosted model ever reads an email.
 A model on your own hardware may judge whether a message is travel; it never decides a field
 value, because a hallucinated date is indistinguishable from a read one and lands on exactly
-the gap this app reports.
+the gap this app reports. Pasted text is read on the phone and is not kept.
+
+A sender decides what is in a mail, so showing one must tell the sender nothing: no script, form or
+frame runs, no cookie is kept, a tracking pixel is never loaded, and no remote picture is loaded
+until you ask for that mail's pictures. Links open in the browser.
 
 ## Architecture
 
@@ -73,6 +79,8 @@ Every module but `app` is Android-free, so the whole mailbox replays on a laptop
   a PDF of one has no id, sender or MIME parts to match or replay. The app only reads the label.
   When nothing can be parsed the raw message stays on the phone, outside backup, as evidence for
   the next rule; `tools/pull_flagged.sh` copies it to a gitignored folder.
+- **A booking's own mail is fetched by its stored message id when the booking is first opened**, and
+  kept on the phone, outside backup, so it reads offline from then on.
 
 ## Extraction
 
@@ -89,6 +97,9 @@ vendor rules. Markup alone recovers 18% of travel known to have happened (flight
   through the same funnel. Cancellations parse as `cancelled`.
 - Detection is greedy: a message that scores as travel and parses to nothing becomes
   **unread mail**, never a booking. About twenty a week is the budget a person will drain.
+- **Pasted text may be guessed at, a scanned mail never.** The chain reads pasted text first, with the
+  brand it names standing in for the lost sender. Text it cannot read is read by labels and shapes,
+  which is allowed only there because a person sees every field before the booking exists.
 - **Recall is measured** by `tools/recall.py` against Google Calendar's notification emails.
   Those are an instrument and never an extraction layer: they arrive after the booking and
   know nothing about the gaps this app exists to show.
@@ -217,6 +228,10 @@ getting around, because its pick-up and drop-off say where the car is, not where
 | Connections | each leg departs the city the previous leg arrived in | missing, naming the break; unknown where a city does not resolve |
 | Getting around | a car rental is filed | **missing on every trip** until marked `not needed` or `handled` |
 | Your own items | ticked | missing |
+
+The ribbon of a trip is its checklist: getting around is the tile before it, a dashed piece is what
+is missing, a dashed connector is a link that does not meet, and a tap on any piece opens the item
+it answers for.
 
 Getting around asks on every trip because arriving without a car is the one failure this
 app cannot recover you from on the day; ruling it out is one tap.

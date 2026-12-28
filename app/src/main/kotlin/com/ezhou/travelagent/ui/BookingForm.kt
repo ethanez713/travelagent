@@ -31,10 +31,11 @@ import ledger.text
 
 private enum class Picking { START, END, STAY }
 
-/** A booking entered by hand, settling [mail] when it came from one the app could not read. */
+/** A booking typed in, starting from what pasted text already gave, and settling [mail] when it came from one the app could not read. */
 @Composable
 fun BookingFormSheet(
     open: AppSheet.AddBooking,
+    read: ParsedReservation?,
     trips: List<TripView>,
     mail: UnreadMail?,
     phone: Phone,
@@ -42,14 +43,14 @@ fun BookingFormSheet(
     onDismiss: () -> Unit,
 ) {
     val today = Today
-    var type by remember { mutableStateOf(open.type) }
-    var title by remember { mutableStateOf(mail?.subject.orEmpty()) }
-    var start by remember { mutableStateOf(open.start) }
-    var end by remember { mutableStateOf(open.end) }
-    var from by remember { mutableStateOf("") }
-    var to by remember { mutableStateOf("") }
-    var confirmation by remember { mutableStateOf("") }
-    var provider by remember { mutableStateOf("") }
+    var type by remember { mutableStateOf(read?.type ?: open.type) }
+    var title by remember { mutableStateOf(read?.title ?: mail?.subject.orEmpty()) }
+    var start by remember { mutableStateOf(read?.start ?: open.start) }
+    var end by remember { mutableStateOf(read?.end ?: open.end) }
+    var from by remember { mutableStateOf(read?.fromName.orEmpty()) }
+    var to by remember { mutableStateOf(read?.toName.orEmpty()) }
+    var confirmation by remember { mutableStateOf(read?.confirmation.orEmpty()) }
+    var provider by remember { mutableStateOf(read?.provider.orEmpty()) }
     var trip by remember { mutableStateOf(open.trip) }
     var picking by remember { mutableStateOf<Picking?>(null) }
     val stay = type == ReservationType.LODGING

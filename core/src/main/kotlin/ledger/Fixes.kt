@@ -104,21 +104,26 @@ private fun extensions(nights: List<LocalDate>, view: TripView): List<Extension>
         )
     }
 
-/** Why a booking is offered to a trip: the hole it would fill, or that it falls inside it. */
-fun TripView.fitText(reservation: Reservation, cities: Cities): String {
+/** The hole of this trip a booking would fill, or null. */
+fun TripView.holeFor(reservation: Reservation, cities: Cities): String? {
     val booking = reservation.effective()
     fun open(item: ChecklistItem) = item(item)?.state.let { it == ItemResult.State.MISSING || it == ItemResult.State.UNKNOWN }
     val beds = item(ChecklistItem.BEDS)?.nights.orEmpty().count { it in reservation.nightsHeld() }
-    val fills = when {
+    return when {
         booking.type == ReservationType.LODGING && beds > 0 -> if (beds == 1) "1 open night" else "$beds open nights"
         booking.type == ReservationType.CAR && open(ChecklistItem.GETTING_AROUND) -> "no car yet"
         booking.type.isLeg && cities.isHome(booking.parsed.fromName) && open(ChecklistItem.GETTING_THERE) -> "no way there yet"
         booking.type.isLeg && cities.isHome(booking.parsed.toName) && open(ChecklistItem.GETTING_BACK) -> "no way back yet"
         else -> null
     }
+}
+
+/** Why a booking is offered to a trip: the hole it would fill, or that it falls inside it. */
+fun TripView.fitText(reservation: Reservation, cities: Cities): String {
+    val fills = holeFor(reservation, cities)
     val from = start
     val to = end ?: start
-    val days = booking.dateSpan
+    val days = reservation.effective().dateSpan
     val inside = days != null && from != null && to != null && days.start >= from && days.endInclusive <= to
     return when {
         fills != null -> "Fits $title, $fills"
