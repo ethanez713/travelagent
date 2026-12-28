@@ -36,9 +36,10 @@ sealed interface Opening {
 fun ComponentActivity.Frame(opening: Opening, phone: Phone, notices: SnackbarHostState, onRetry: () -> Unit) {
     val dark = isSystemInDarkTheme()
     var darkTop by remember { mutableStateOf(false) }
+    val darkIcons = !dark && !darkTop
     SideEffect {
         WindowCompat.getInsetsController(window, window.decorView).apply {
-            isAppearanceLightStatusBars = !dark && !darkTop
+            isAppearanceLightStatusBars = darkIcons
             isAppearanceLightNavigationBars = !dark
         }
     }

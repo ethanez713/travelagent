@@ -118,7 +118,7 @@ fun App(repository: LedgerRepository, phone: Phone, notices: SnackbarHostState, 
                 kept.SaveableStateProvider(placeOf(stack.lastIndex)) {
                     ScreenContent(shown, dashboard, ledger, phone, act, nav)
                 }
-                SnackbarHost(notices, Modifier.align(Alignment.BottomCenter)) { Notice(it) }
+                SnackbarHost(notices, Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))) { Notice(it) }
             }
             TabBar(tab, dashboard.answersWanted) { chosen ->
                 if (chosen == tab) while (stack.size > 1) pop() else tab = chosen
