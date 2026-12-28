@@ -9,16 +9,18 @@ up weeks before you land.
 
 <table>
   <tr>
-    <td width="25%"><img src="docs/screenshots/home.png" alt="Trips"></td>
-    <td width="25%"><img src="docs/screenshots/trip.png" alt="One trip"></td>
-    <td width="25%"><img src="docs/screenshots/calendar.png" alt="Calendar"></td>
-    <td width="25%"><img src="docs/screenshots/add-booking.png" alt="Add a booking"></td>
+    <td width="20%"><img src="docs/screenshots/home.png" alt="Trips"></td>
+    <td width="20%"><img src="docs/screenshots/trip.png" alt="One trip"></td>
+    <td width="20%"><img src="docs/screenshots/booking.png" alt="One booking"></td>
+    <td width="20%"><img src="docs/screenshots/add-booking.png" alt="Add a booking"></td>
+    <td width="20%"><img src="docs/screenshots/calendar.png" alt="Calendar"></td>
   </tr>
   <tr>
-    <td valign="top"><b>Trips.</b> What the last scan found, and what each trip still needs. Holidays you might travel on appear as drafts.</td>
-    <td valign="top"><b>One trip.</b> The hotel ends on March 20 and the flight home is on the 21st, so one night has no bed.</td>
+    <td valign="top"><b>Trips.</b> Each trip as a strip of its days: how you get there, where you sleep, and in a dashed box what is still missing. Holidays you might travel on appear as drafts.</td>
+    <td valign="top"><b>One trip.</b> The hotel ends on 21 March and the flight home is on the 22nd, so one night has no bed. Fix looks for it in your mail first.</td>
+    <td valign="top"><b>One booking.</b> What the app read, above the confirmation it read it from. Pictures load only when you ask.</td>
+    <td valign="top"><b>Add a booking</b> the app missed by pasting its confirmation. The text is read on the phone.</td>
     <td valign="top"><b>Calendar.</b> Each trip by the city you are in, with drafts dashed.</td>
-    <td valign="top"><b>An email it could not read</b> is kept, and you can enter the booking by hand.</td>
   </tr>
 </table>
 
