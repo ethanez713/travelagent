@@ -117,10 +117,12 @@ fun DateTimeSheet(
     near: WallTime?,
     defaultTimed: Boolean,
     onDismiss: () -> Unit,
+    /** Opens on the time even when the date alone is known, because the time is what was asked for. */
+    timeWanted: Boolean = false,
     problem: (WallTime) -> DateProblem? = { null },
     onPick: (WallTime) -> Unit,
 ) {
-    val withTimeAtOpen = when (initial?.precision) {
+    val withTimeAtOpen = timeWanted || when (initial?.precision) {
         Precision.DATETIME -> true
         Precision.DATE -> false
         null -> defaultTimed

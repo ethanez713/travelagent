@@ -86,7 +86,7 @@ fun BookingFormSheet(
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             ENTERABLE.forEach { option -> IconTile(typeIcon(option), option.label, option == type) { type = option } }
         }
-        Field("Title", title, { title = it }, placeholder = if (stay) "Hotel name" else if (type == ReservationType.CAR) "Avis" else "WN 8169")
+        Field("Title", title, { title = it }, placeholder = type.titleExample)
         if (stay) {
             Field("Where", from, { from = it }, placeholder = "City, optional", capitals = KeyboardCapitalization.Words)
             PickField(
@@ -170,3 +170,12 @@ private val ENTERABLE = listOf(
     ReservationType.FLIGHT, ReservationType.RAIL, ReservationType.LODGING,
     ReservationType.CAR, ReservationType.BUS, ReservationType.FERRY,
 )
+
+private val ReservationType.titleExample: String
+    get() = when (this) {
+        ReservationType.LODGING -> "Hotel name"
+        ReservationType.CAR -> "Avis"
+        ReservationType.RAIL -> "Amtrak 9507"
+        ReservationType.BUS, ReservationType.FERRY -> "Company, number"
+        else -> "WN 8169"
+    }

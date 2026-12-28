@@ -17,7 +17,13 @@ import ledger.textWithZone
 
 /** Changes one field of a booking, by the control its kind of value needs. */
 @Composable
-fun FieldSheet(reservation: Reservation, field: EditableField, onSave: (String) -> Unit, onDismiss: () -> Unit) {
+fun FieldSheet(
+    reservation: Reservation,
+    field: EditableField,
+    onSave: (String) -> Unit,
+    onDismiss: () -> Unit,
+    timeWanted: Boolean = false,
+) {
     val shown = reservation.effective()
     val label = field.label(shown.type)
     val today = Today
@@ -41,6 +47,7 @@ fun FieldSheet(reservation: Reservation, field: EditableField, onSave: (String) 
                 initial = if (starting) shown.start else shown.end,
                 near = if (starting) shown.end else shown.start,
                 defaultTimed = shown.type != ReservationType.LODGING,
+                timeWanted = timeWanted,
                 // The start can still be saved: moving a whole booking later has to begin with one of the two.
                 problem = { picked ->
                     val reversed = if (starting) endsBeforeStart(shown.type, picked, shown.end) else endsBeforeStart(shown.type, shown.start, picked)

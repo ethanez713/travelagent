@@ -55,7 +55,7 @@ object SampleMail {
             <tr><td colspan="2" style="background:#234b63;color:#ffffff;padding:12px 14px;font-size:16px"><b>${origin.senderDomain}</b></td></tr>
             <tr><td colspan="2" style="padding:12px 0"><h2 style="margin:0 0 8px;font-size:18px">Your booking is confirmed</h2>
             <p style="margin:0">Booking <b>${booking.parsed.confirmation ?: "pending"}</b>. Payment is taken on the day.</p></td></tr>
-            <tr><td width="112"><img src="https://pictures.example/room.jpg" alt="Photo" width="92" height="64"></td><td>Rua do Exemplo 14<br><a href="tel:+3515550142">+351 555 0142</a></td></tr>
+            <tr><td width="112"><img src="https://raw.githubusercontent.com/ethanez713/travelagent/master/docs/screenshots/trip.png" alt="Photo" width="92" height="64"></td><td>Rua do Exemplo 14<br><a href="tel:+3515550142">+351 555 0142</a></td></tr>
             $rows
             <tr><td colspan="2" style="padding:12px 0"><a href="https://stays.example/manage">Manage this booking</a>
             <p>The door code is sent the day before.</p></td></tr></table>

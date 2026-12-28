@@ -27,6 +27,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -110,6 +111,7 @@ fun AddBookingSheet(
                 drafts = found.mapIndexed { index, draft -> if (index == now.booking) draft.copy(edits = draft.edits + (now.field to value)) else draft }
             },
             onDismiss = { step = Step.Paste },
+            timeWanted = now.time,
         )
     }
     Sheet(
@@ -136,7 +138,7 @@ fun AddBookingSheet(
                 )
             }
             else -> found.forEachIndexed { index, draft ->
-                ReadTable(draft, if (found.size > 1) "Booking ${index + 1} of ${found.size}" else "Read from it") { step = Step.Field(index, it) }
+                ReadTable(draft, if (found.size > 1) "Booking ${index + 1} of ${found.size}" else "Read from it") { field, time -> step = Step.Field(index, field, time) }
             }
         }
         if (found.isNotEmpty() && trips.isNotEmpty()) TripPanel(target, found.first()) { step = Step.Trip }
@@ -160,7 +162,7 @@ private sealed interface Step {
     data object Paste : Step
     data object Typed : Step
     data object Trip : Step
-    data class Field(val booking: Int, val field: EditableField) : Step
+    data class Field(val booking: Int, val field: EditableField, val time: Boolean) : Step
 }
 
 private val Reservation.isReversed: Boolean get() = effective().let { endsBeforeStart(it.type, it.start, it.end) }
@@ -175,6 +177,7 @@ private fun Reservation.toKeep(cities: Cities): ParsedReservation {
 @Composable
 private fun PasteBox(pasted: Clip, quotes: List<String>, onChange: (Clip) -> Unit) {
     val context = LocalContext.current
+    val focus = LocalFocusManager.current
     var nothingCopied by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -206,6 +209,7 @@ private fun PasteBox(pasted: Clip, quotes: List<String>, onChange: (Clip) -> Uni
         ) {
             val clip = clipboard(context)
             nothingCopied = clip == null
+            focus.clearFocus()
             if (clip != null) onChange(clip)
         }
         if (nothingCopied) Meta("Nothing copied yet")
@@ -238,7 +242,7 @@ private fun Panel(content: @Composable () -> Unit) =
 
 /** Every field worth having, read or missing, and each one open to change. */
 @Composable
-private fun ReadTable(draft: Reservation, title: String, onField: (EditableField) -> Unit) {
+private fun ReadTable(draft: Reservation, title: String, onField: (field: EditableField, time: Boolean) -> Unit) {
     val today = Today
     val shown = draft.effective()
     val type = shown.type
@@ -251,13 +255,13 @@ private fun ReadTable(draft: Reservation, title: String, onField: (EditableField
             type.wanted(shown).forEachIndexed { index, field ->
                 val whole = shown.valueOf(field, today)
                 val value = if (field == EditableField.FROM && !type.isLeg) whole.removePrefix("${shown.title}, ") else whole
-                ReadRow(field.readLabel(type), value, index > 0) { onField(field) }
+                ReadRow(field.readLabel(type), value, index > 0) { onField(field, false) }
                 val time = if (type != ReservationType.LODGING) null else when (field) {
                     EditableField.START -> shown.start?.let { "In from" to it }
                     EditableField.END -> shown.end?.let { "Out by" to it }
                     else -> null
                 }
-                if (time != null && time.second.precision == Precision.DATE) ReadRow(time.first, "", true) { onField(field) }
+                if (time != null && time.second.precision == Precision.DATE) ReadRow(time.first, "", true) { onField(field, true) }
             }
         }
         if (draft.isReversed) Meta("Ends before it starts", color = Colors.gap)
