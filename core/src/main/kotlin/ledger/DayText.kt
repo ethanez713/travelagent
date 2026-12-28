@@ -55,14 +55,17 @@ fun WallTime.textWithZone(today: LocalDate): String = listOfNotNull(text(today),
 fun LocalDateTime.clockText(): String = format(CLOCK)
 
 /**
- * The abbreviation at this wall time (`EST`, not the zone's generic `ET`).
+ * The abbreviation at this wall time (`EST`, not the zone's generic `ET`). A phone has none for most zones
+ * outside the US and writes `GMT+01:00`, which is said as `GMT+1`.
  * Null when the id is absent or not a real zone.
  */
 fun WallTime.zoneAbbreviation(): String? {
     val id = timezone?.takeIf { it.isNotBlank() } ?: return null
     val zone = runCatching { ZoneId.of(id) }.getOrNull() ?: return null
-    return value.atZone(zone).format(ZONE)
+    return shortOffset(value.atZone(zone).format(ZONE))
 }
+
+internal fun shortOffset(zone: String): String = zone.replace(":00", "").replace(Regex("([+-])0(?=\\d)"), "$1").replace(Regex("[+-]0$"), "")
 
 /** When a booking happens: a leg by its departure, anything longer than a day by both ends. */
 fun Reservation.whenText(today: LocalDate): String {

@@ -102,16 +102,21 @@ internal val DarkPalette = Palette(
  * the second of two families asked for the same weight at its file's default. [nudge] keeps them apart.
  */
 @OptIn(ExperimentalTextApi::class)
-private fun variable(resource: Int, weight: FontWeight, nudge: Int = 0) =
-    Font(resource, weight, variationSettings = FontVariation.Settings(FontVariation.weight(weight.weight + nudge)))
+private fun variable(resource: Int, weight: FontWeight, nudge: Int = 0, vararg axes: FontVariation.Setting) =
+    Font(resource, weight, variationSettings = FontVariation.Settings(FontVariation.weight(weight.weight + nudge), *axes))
 
-private val Piazzolla = FontFamily(variable(R.font.piazzolla, FontWeight.SemiBold, nudge = 1))
+/** Left alone the file gives its display cut, whose spaces are too thin to part words at title sizes. */
+private val Piazzolla = FontFamily(
+    variable(R.font.piazzolla, FontWeight.SemiBold, nudge = 1, FontVariation.Setting("opsz", TITLE_CUT)),
+)
 private val Hanken = FontFamily(
     variable(R.font.hanken_grotesk, FontWeight.Normal),
     variable(R.font.hanken_grotesk, FontWeight.Medium),
     variable(R.font.hanken_grotesk, FontWeight.SemiBold),
     variable(R.font.hanken_grotesk, FontWeight.Bold),
 )
+
+private const val TITLE_CUT = 14f
 
 private fun heading(size: Int, line: Int) =
     TextStyle(fontFamily = Piazzolla, fontWeight = FontWeight.SemiBold, fontSize = size.sp, lineHeight = line.sp)

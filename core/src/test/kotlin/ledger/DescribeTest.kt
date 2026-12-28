@@ -123,6 +123,14 @@ class DescribeTest {
     }
 
     @Test
+    fun `an offset is said without its zeros`() {
+        assertEquals(
+            listOf("GMT", "GMT+1", "GMT-3", "GMT+10", "GMT+5:30", "CET"),
+            listOf("GMT+00:00", "GMT+01:00", "GMT-03:00", "GMT+10:00", "GMT+05:30", "CET").map(::shortOffset),
+        )
+    }
+
+    @Test
     fun `a zone abbreviation is the one for that moment, and a missing zone is left off`() {
         val winter = WallTime.dateTime(LocalDateTime.parse("2027-03-12T22:05"), "America/New_York")
         assertEquals("EST", winter.zoneAbbreviation())
