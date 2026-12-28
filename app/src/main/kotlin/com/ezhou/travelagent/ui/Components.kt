@@ -18,8 +18,10 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -30,13 +32,19 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -44,6 +52,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -51,10 +60,11 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -430,16 +440,25 @@ fun Field(
     placeholder: String = "",
     capitals: KeyboardCapitalization = KeyboardCapitalization.Sentences,
     spoken: String? = label,
+    /** Opens the keyboard at once, for a sheet that asks for this and nothing else. */
+    focused: Boolean = false,
 ) {
+    val focus = remember { FocusRequester() }
+    if (focused) LaunchedEffect(Unit) { focus.requestFocus() }
+    var typed by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
+    if (typed.text != value) typed = TextFieldValue(value, TextRange(value.length))
     Labelled(label, modifier) {
         BasicTextField(
-            value = value,
-            onValueChange = onChange,
+            value = typed,
+            onValueChange = {
+                typed = it
+                if (it.text != value) onChange(it.text)
+            },
             singleLine = true,
             textStyle = Type.value.copy(color = Colors.text),
             cursorBrush = SolidColor(Colors.link),
             keyboardOptions = KeyboardOptions(capitalization = capitals),
-            modifier = Modifier.fillMaxWidth().semantics { if (spoken != null) contentDescription = spoken },
+            modifier = Modifier.fillMaxWidth().focusRequester(focus).semantics { if (spoken != null) contentDescription = spoken },
             decorationBox = { inner ->
                 Box(fieldFrame().padding(horizontal = 11.dp, vertical = 6.dp), contentAlignment = Alignment.CenterStart) {
                     if (value.isEmpty()) Line(placeholder, Type.body, Colors.muted)
@@ -497,6 +516,7 @@ fun Sheet(
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
+        modifier = Modifier.statusBarsPadding(),
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         shape = RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet),
         containerColor = Colors.surface,

@@ -170,7 +170,7 @@ private fun NameSheet(title: String, current: String, onDismiss: () -> Unit, onS
             onSave(name.trim())
             onDismiss()
         }
-    }) { Field("Name", name, { name = it }, capitals = KeyboardCapitalization.Words) }
+    }) { Field("Name", name, { name = it }, capitals = KeyboardCapitalization.Words, focused = true) }
 }
 
 @Composable
@@ -181,7 +181,7 @@ private fun AddItemSheet(tripId: String, act: Act, onDismiss: () -> Unit) {
             act { Actions.addCustomItem(it, tripId, label.trim()) }
             onDismiss()
         }
-    }) { Field("What needs doing", label, { label = it }, placeholder = "Book the ferry") }
+    }) { Field("What needs doing", label, { label = it }, placeholder = "Book the ferry", focused = true) }
 }
 
 /** Adds to the places getting there and back are judged against. */
@@ -195,7 +195,7 @@ private fun AddHomeSheet(places: List<String>, act: Act, onDismiss: () -> Unit) 
             onDismiss()
         }
     }) {
-        Field("Airport codes or cities", text, { text = it }, placeholder = "ORD, MDW, Chicago", capitals = KeyboardCapitalization.Words)
+        Field("Airport codes or cities", text, { text = it }, placeholder = "ORD, MDW, Chicago", capitals = KeyboardCapitalization.Words, focused = true)
     }
 }
 

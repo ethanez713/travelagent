@@ -255,7 +255,7 @@ private fun FieldSheet(reservation: Reservation, field: EditableField, act: Act,
             var text by remember { mutableStateOf(shown.valueOf(field, today)) }
             Sheet(label, onDismiss, footer = { SheetButtons("Save", onCancel = onDismiss) { save(text.trim()) } }) {
                 Field(
-                    null, text, { text = it }, spoken = label,
+                    null, text, { text = it }, spoken = label, focused = true,
                     capitals = if (field == EditableField.CONFIRMATION) KeyboardCapitalization.Characters else KeyboardCapitalization.Sentences,
                 )
             }
