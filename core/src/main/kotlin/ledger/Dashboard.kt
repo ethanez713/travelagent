@@ -18,8 +18,11 @@ data class TripView(
     val pending: List<Reservation> = emptyList(),
     val stops: List<Stop> = emptyList(),
     val title: String = trip.displayName,
+    val ribbon: List<RibbonPiece> = emptyList(),
 ) {
     val draft: Boolean get() = trip.draft
+
+    fun item(item: ChecklistItem): ItemResult? = checklist.items.firstOrNull { it.item == item }
 }
 
 sealed class InboxItem {
@@ -34,6 +37,12 @@ sealed class InboxItem {
         val newer: Reservation,
     ) : InboxItem()
 }
+
+private val InboxItem.firstDay: LocalDate?
+    get() = when (this) {
+        is InboxItem.File -> reservation
+        is InboxItem.Change -> newer
+    }.effective().dateSpan?.start
 
 /** A reservation the latest scan added, and where it stands in the ledger now. */
 data class NewsBooking(val reservation: Reservation, val where: String)
@@ -52,14 +61,26 @@ data class Dashboard(
 ) {
     val unreadCount: Int get() = unread.size
 
+    /**
+     * Inbox items that ask something of you: [toSort], and the bookings an upcoming trip is waiting
+     * to be given. A suggested trip asks about its own bookings together, so they are not here.
+     */
+    val asking: List<InboxItem> get() {
+        val open = toSort.toSet()
+        val waiting = upcoming.filterNot { it.suggested }.flatMap { it.pending }.map { it.reservationId }.toSet()
+        return inbox.filter { it in open || (it is InboxItem.File && it.reservation.reservationId in waiting) }
+            .sortedBy { it.firstDay ?: LocalDate.MAX }
+    }
+
+    /** Mail you labelled, which waits for you however old it is. */
+    val labelled: List<UnreadMail> get() = unread.filter { it.flagged }
+
+    /** What is waiting for an answer. Mail that merely could not be read can be left alone. */
+    val answersWanted: Int get() = asking.size + labelled.size
+
     companion object {
         fun of(ledger: Ledger, today: LocalDate, places: PlaceDirectory): Dashboard {
-            val cities = Cities(
-                places,
-                ledger.settings.homePlaces,
-                ledger.settings.regions,
-                ledger.settings.placeAliases,
-            )
+            val cities = Cities.of(ledger.settings, places)
             val real = ledger.trips.map { trip ->
                 val members = ledger.reservations.filter { it.tripId == trip.id && it.filing == Filing.FILED }
                 view(trip, members, cities, ledger, trip.suggested)
@@ -221,6 +242,7 @@ data class Dashboard(
                 total = checklist.items.size,
                 stops = stops,
                 title = tripTitle(trip, stops),
+                ribbon = Ribbon.of(trip, members, span, checklist, cities),
             )
         }
 

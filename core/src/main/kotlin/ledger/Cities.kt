@@ -37,6 +37,18 @@ class Cities(
     /** A place in one of your regions is that region: you move within it without a booking. */
     fun cityOf(name: String?): String? = placeCity(name)?.let { regionOf[it] ?: it }
 
+    /** The city itself, not the region it may be in, titled for a person; null when [name] is no city some airport serves. */
+    fun knownCity(name: String?): String? = placeCity(name)
+        ?.takeIf { it in METRO_CITIES || (it.length >= SHORTEST_CITY && isCity(it)) }
+        ?.let(::titleCity)
+
+    /** The city when [name] is one and says nothing more, so `Porto Rooms` is not Porto. */
+    fun exactCity(name: String?): String? =
+        name?.let(::spelling)?.takeIf { it in METRO_CITIES || (it.length >= SHORTEST_CITY && isCity(it)) }?.let { knownCity(name) }
+
+    /** [knownCity], or the place as the booking writes it. */
+    fun nameOf(place: String?): String? = knownCity(place) ?: shortPlace(place)
+
     private fun placeCity(name: String?): String? {
         val text = name?.trim()?.takeIf { it.isNotEmpty() } ?: return null
         val code = statedCode(text)
@@ -103,6 +115,9 @@ class Cities(
     private fun isCity(name: String) = name in places.cityNames || name in aliasOf || name in aliasedCities
 
     companion object {
+        fun of(settings: Settings, places: PlaceDirectory) =
+            Cities(places, settings.homePlaces, settings.regions, settings.placeAliases)
+
         /** The form cities are compared in: lower case, unaccented, without whatever follows the name. */
         internal fun spelling(raw: String): String? {
             val stripped = raw.replace(PARENTHETICAL, " ")

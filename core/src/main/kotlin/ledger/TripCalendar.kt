@@ -4,7 +4,8 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
 
-data class CalendarSegment(val firstColumn: Int, val lastColumn: Int, val label: String)
+/** One stretch of a span that reads as one thing. A null [piece] is the whole trip under its title. */
+data class CalendarBar(val firstColumn: Int, val lastColumn: Int, val piece: RibbonPiece?, val label: String)
 
 /** One trip's stretch within one week row; [startsHere] and [endsHere] say whether it runs on. */
 data class CalendarSpan(
@@ -14,7 +15,7 @@ data class CalendarSpan(
     val lane: Int,
     val startsHere: Boolean,
     val endsHere: Boolean,
-    val segments: List<CalendarSegment> = emptyList(),
+    val bars: List<CalendarBar> = emptyList(),
 )
 
 /** Seven cells, Monday first; a cell outside the month is null. */
@@ -72,7 +73,7 @@ object TripCalendar {
                     lane = trip.lane,
                     startsHere = from == trip.start,
                     endsHere = to == trip.end,
-                    segments = rowSegments(trip, days, from, to),
+                    bars = bars(trip, days, from, to),
                 )
             }
             weeks += CalendarWeek(days, spans.sortedBy { it.lane })
@@ -81,51 +82,56 @@ object TripCalendar {
         return weeks
     }
 
-    private fun rowSegments(
-        placed: Placed,
-        days: List<LocalDate?>,
-        from: LocalDate,
-        to: LocalDate,
-    ): List<CalendarSegment> = stays(placed.trip, placed.start, placed.end).mapNotNull { stay ->
-        val first = maxOf(stay.from, from)
-        val last = minOf(stay.to, to)
-        if (first > last) null
-        else CalendarSegment(
-            firstColumn = days.indexOf(first),
-            lastColumn = days.indexOf(last),
-            label = if (first == last) stay.narrowLabel else stay.wideLabel,
-        )
-    }
-
-    private fun stays(view: TripView, start: LocalDate, end: LocalDate): List<Stay> {
-        val stops = boundedStops(view.stops, start, end)
-        if (stops.isEmpty()) return listOf(Stay(start, end, view.title, view.title))
-        val typed = !MONTH_PREFIX.containsMatchIn(view.trip.name)
-        return buildList {
-            for (index in stops.indices) {
-                // The days before the first arrival belong to that city: that is the way there.
-                val from = if (index == 0) start else stops[index].arrived
-                val to = stops.getOrNull(index + 1)?.arrived?.minusDays(1) ?: end
-                if (from > to) continue
-                val opening = typed && isEmpty()
-                val city = stops[index].city
-                val code = stops[index].code
-                add(Stay(from, to, if (opening) view.title else city, if (opening) view.title else code))
-            }
+    private fun bars(placed: Placed, days: List<LocalDate?>, from: LocalDate, to: LocalDate): List<CalendarBar> {
+        val view = placed.trip
+        val shown = generateSequence(from) { it.plusDays(1) }.takeWhile { it <= to }.toList()
+        if (view.suggested || view.draft || view.ribbon.isEmpty()) {
+            return listOf(CalendarBar(days.indexOf(from), days.indexOf(to), null, view.title))
         }
-    }
-
-    private fun boundedStops(stops: List<Stop>, start: LocalDate, end: LocalDate): List<Stop> {
-        // Legs are ordered by departure, so an arrival can precede the previous stop.
-        var floor = start
-        return stops.filter { it.arrived <= end }.map { stop ->
-            val arrived = maxOf(stop.arrived, floor)
-            floor = arrived
-            stop.copy(arrived = arrived)
+        val bars = mutableListOf<CalendarBar>()
+        for (day in shown) {
+            val piece = pieceOn(placed, day)
+            val column = days.indexOf(day)
+            val last = bars.lastOrNull()
+            if (last != null && last.piece === piece) bars[bars.lastIndex] = last.copy(lastColumn = column)
+            else bars += CalendarBar(column, column, piece, label(view, piece))
         }
+        return bars
     }
 
-    private data class Stay(val from: LocalDate, val to: LocalDate, val wideLabel: String, val narrowLabel: String)
+    /**
+     * The ends of a trip are its way there and back, and every day between is the night it leads to.
+     * A trip with no day between keeps its first day for the night, or nothing would say where it is.
+     */
+    private fun pieceOn(placed: Placed, day: LocalDate): RibbonPiece? {
+        val ribbon = placed.trip.ribbon
+        val roomy = placed.start.plusDays(1) < placed.end
+        val first = ribbon.first()
+        val last = ribbon.last()
+        if (day == placed.start && roomy && first.isRide) return first
+        if (day == placed.end && last.isRide && placed.start != placed.end) return last
+        val night = ribbon.firstOrNull { day in it.nights }
+        if (night != null) return night
+        // A night on board belongs to the leg; a last day with no way home belongs to its last night.
+        return ribbon.lastOrNull { it is RibbonPiece.Ride && (it.date ?: day) <= day && it.legs.any { leg -> leg.arrivalDate()!! >= day } }
+            ?: ribbon.lastOrNull { piece -> piece.nights.any { it < day } }
+            ?: first
+    }
+
+    private val RibbonPiece.isRide: Boolean get() = this is RibbonPiece.Ride || this is RibbonPiece.NoRide
+
+    private val RibbonPiece.nights: List<LocalDate>
+        get() = when (this) {
+            is RibbonPiece.Nights -> nights
+            is RibbonPiece.NoBed -> nights
+            else -> emptyList()
+        }
+
+    private fun label(view: TripView, piece: RibbonPiece?): String = when (piece) {
+        is RibbonPiece.Nights -> piece.city ?: view.title
+        is RibbonPiece.NoBed -> piece.city ?: view.title
+        else -> view.title
+    }
 
     private const val DAYS = 7L
 }

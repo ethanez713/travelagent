@@ -138,6 +138,40 @@ object Actions {
     fun keepApart(ledger: Ledger, a: String, b: String): Ledger =
         ledger.copy(keptApart = ledger.keptApart + keptApartKey(a, b))
 
+    fun unkeepApart(ledger: Ledger, a: String, b: String): Ledger =
+        ledger.copy(keptApart = ledger.keptApart - keptApartKey(a, b))
+
+    /** A replaced booking counts again, and the pair is asked about again. */
+    fun unreplace(ledger: Ledger, resId: String): Ledger =
+        ledger.copy(reservations = ledger.reservations.map { r ->
+            if (r.reservationId == resId) r.copy(supersededBy = null) else r
+        })
+
+    /**
+     * Undoes a filing: puts [resIds] back where they stood in [before]. Only where they are filed is
+     * touched, so an edit or a scan that landed since is kept.
+     */
+    fun refile(ledger: Ledger, before: Ledger, resIds: Collection<String>): Ledger {
+        val was = before.reservations.filter { it.reservationId in resIds }.associateBy { it.reservationId }
+        return ledger.copy(reservations = ledger.reservations.map { r ->
+            was[r.reservationId]?.let {
+                r.copy(tripId = it.tripId, filing = it.filing, loose = it.loose, supersededBy = it.supersededBy)
+            } ?: r
+        })
+    }
+
+    /** Undoes a change to one trip: [tripId] is as it was in [before], or gone if it was not there. */
+    fun restoreTrip(ledger: Ledger, before: Ledger, tripId: String): Ledger {
+        val was = before.trips.find { it.id == tripId }
+        return ledger.copy(
+            trips = when {
+                was == null -> ledger.trips.filter { it.id != tripId }
+                ledger.trips.any { it.id == tripId } -> ledger.trips.map { if (it.id == tripId) was else it }
+                else -> ledger.trips + was
+            },
+        )
+    }
+
     fun clearScanNews(ledger: Ledger): Ledger {
         val news = ledger.lastScan ?: return ledger
         return ledger.copy(lastScan = news.copy(reservationIds = emptyList(), unreadKeys = emptyList()))
@@ -173,6 +207,11 @@ object Actions {
             val asParsed = r.copy(edits = r.edits - field)
             val edited = if (value == null) asParsed else r.copy(edits = r.edits + (field to value))
             if (edited.effective().parsed == asParsed.effective().parsed) asParsed else edited
+        })
+
+    fun resetEdits(ledger: Ledger, resId: String): Ledger =
+        ledger.copy(reservations = ledger.reservations.map { r ->
+            if (r.reservationId == resId) r.copy(edits = emptyMap()) else r
         })
 
     fun addManual(

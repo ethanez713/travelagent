@@ -289,4 +289,41 @@ class ActionsTest {
     private fun thanksgivingDraft(): Trip = Dashboard.of(Ledger(), LocalDate.parse("2026-11-02"), PlaceDirectory.airports)
         .upcoming.single { it.trip.holiday == "thanksgiving:2026" }
         .trip
+
+    @Test
+    fun `undoing a replacement puts both bookings back where they were and keeps later edits`() {
+        val trip = Trip("Iberia")
+        val before = ledgerWith(trip, IBERIA.first()).let { it.copy(reservations = it.reservations + reservation(IBERIA.last())) }
+        val (older, newer) = before.reservations.map { it.reservationId }
+        val replaced = Actions.replace(before, older, newer)
+        val edited = Actions.edit(replaced, newer, EditableField.TITLE, "Renamed")
+        val undone = Actions.refile(edited, before, listOf(older, newer))
+        assertEquals(null, undone.reservations[0].supersededBy)
+        assertEquals(Filing.INBOX to null, undone.reservations[1].let { it.filing to it.tripId })
+        assertEquals("Renamed", undone.reservations[1].edits[EditableField.TITLE])
+        assertEquals(null, Actions.unreplace(replaced, older).reservations[0].supersededBy)
+    }
+
+    @Test
+    fun `undoing a trip change restores that trip alone`() {
+        val trip = Trip("Iberia")
+        val before = Ledger(trips = listOf(trip, Trip("Other")))
+        val gone = Actions.deleteTrip(before, trip.id)
+        assertEquals(setOf("Iberia", "Other"), Actions.restoreTrip(gone, before, trip.id).trips.map { it.name }.toSet())
+        val added = Actions.createTrip(before, "New")
+        assertEquals(before.trips, Actions.restoreTrip(added, before, added.trips.last().id).trips)
+    }
+
+    @Test
+    fun `resetting a booking drops every edit`() {
+        val ledger = ledgerWith(Trip("Iberia"), IBERIA.first())
+        val id = ledger.reservations.single().reservationId
+        val edited = Actions.edit(Actions.edit(ledger, id, EditableField.TITLE, "A"), id, EditableField.TO, "OPO")
+        assertEquals(ledger, Actions.resetEdits(edited, id))
+    }
+
+    @Test
+    fun `keeping two bookings apart can be undone`() {
+        assertEquals(Ledger(), Actions.unkeepApart(Actions.keepApart(Ledger(), "b", "a"), "a", "b"))
+    }
 }

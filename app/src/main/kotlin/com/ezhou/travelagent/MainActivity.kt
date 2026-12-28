@@ -1,19 +1,15 @@
 package com.ezhou.travelagent
 
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Text
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -21,14 +17,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import com.ezhou.travelagent.ui.App
-import com.ezhou.travelagent.ui.AppButton
-import com.ezhou.travelagent.ui.ButtonKind
-import com.ezhou.travelagent.ui.Ink
-import com.ezhou.travelagent.ui.InkTheme
-import com.ezhou.travelagent.ui.Space
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.work.WorkManager
+import com.ezhou.travelagent.ui.Account
+import com.ezhou.travelagent.ui.Export
+import com.ezhou.travelagent.ui.Frame
+import com.ezhou.travelagent.ui.Opening
+import com.ezhou.travelagent.ui.Phone
+import com.ezhou.travelagent.ui.drawBehindBars
+import com.ezhou.travelagent.ui.say
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -37,15 +36,13 @@ import net.openid.appauth.AuthorizationService
 class MainActivity : ComponentActivity() {
 
     private lateinit var authService: AuthorizationService
-    private lateinit var tokens: TokenStore
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        drawBehindBars()
         authService = AuthorizationService(this)
-        tokens = TokenStore(this)
-        setContent {
-            InkTheme { Shell(authService, tokens, BuildConfig.GOOGLE_CLIENT_ID) }
-        }
+        val tokens = TokenStore(this)
+        setContent { Shell(authService, tokens, BuildConfig.GOOGLE_CLIENT_ID) }
     }
 
     override fun onDestroy() {
@@ -54,80 +51,98 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private sealed class Ui {
-    data object Loading : Ui()
-    data object Disconnected : Ui()
-    data class Ready(val email: String, val repository: LedgerRepository) : Ui()
-    data class Failed(val message: String) : Ui()
-}
-
 @Composable
-private fun Shell(service: AuthorizationService, store: TokenStore, clientId: String) {
+private fun ComponentActivity.Shell(service: AuthorizationService, store: TokenStore, clientId: String) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    var ui by remember { mutableStateOf<Ui>(Ui.Loading) }
+    val notices = remember { SnackbarHostState() }
+    var opening by remember { mutableStateOf<Opening>(Opening.Reading) }
+    var account by remember { mutableStateOf<Account>(Account.Loading) }
+    var export by remember { mutableStateOf<Export>(Export.Idle) }
+    val scans by remember { WorkManager.getInstance(context).getWorkInfosForUniqueWorkFlow(ScanWorker.NAME) }
+        .collectAsStateWithLifecycle(initialValue = emptyList())
 
-    fun ready(email: String): Ui = Ui.Ready(email, LedgerRepository.get(context))
+    suspend fun open() {
+        opening = try {
+            withContext(Dispatchers.IO) { Opening.Ready(LedgerRepository.get(context)) }
+        } catch (failure: Exception) {
+            Opening.Failed(failure.reason)
+        }
+    }
 
-    suspend fun restore(): Ui = try {
-        withContext(Dispatchers.IO) { store.load()?.let { ready(it.email) } ?: Ui.Disconnected }
-    } catch (failure: Exception) {
-        Ui.Failed(failure.message ?: failure.javaClass.simpleName)
+    suspend fun restore() {
+        account = try {
+            withContext(Dispatchers.IO) { store.load()?.let { Account.Connected(it.email) } ?: Account.None(problem = null) }
+        } catch (failure: Exception) {
+            Account.Unreadable(failure.reason)
+        }
     }
 
     // A reconnect that fails leaves the account that was already connected in place.
     fun connectFailed(message: String) {
-        if (ui is Ui.Ready) Toast.makeText(context, message, Toast.LENGTH_LONG).show()
-        else ui = Ui.Failed(message)
+        if (account is Account.Connected) scope.launch { notices.say("Not reconnected: $message") }
+        else account = Account.None(message)
     }
 
-    LaunchedEffect(Unit) { ui = restore() }
+    LaunchedEffect(Unit) { open() }
+    LaunchedEffect(Unit) { restore() }
 
     val authLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val data = result.data ?: return@rememberLauncherForActivityResult connectFailed("consent was cancelled")
         scope.launch {
             try {
-                val account = GoogleAuth.complete(service, data)
-                ui = withContext(Dispatchers.IO) {
-                    store.save(account)
-                    ready(account.email)
-                }
+                val granted = GoogleAuth.complete(service, data)
+                withContext(Dispatchers.IO) { store.save(granted) }
+                account = Account.Connected(granted.email)
             } catch (failure: Exception) {
-                connectFailed(failure.message ?: failure.javaClass.simpleName)
+                connectFailed(failure.reason)
             }
         }
     }
 
     fun connect() {
-        if (clientId.isBlank()) {
-            return connectFailed("missing Android OAuth client id")
-        }
+        if (clientId.isBlank()) return connectFailed("missing Android OAuth client id")
         try {
             authLauncher.launch(GoogleAuth.authorizationIntent(service, clientId))
         } catch (failure: Exception) {
-            connectFailed(failure.message ?: failure.javaClass.simpleName)
+            connectFailed(failure.reason)
         }
     }
 
-    when (val state = ui) {
-        is Ui.Ready -> App(state.email, state.repository, onReconnect = ::connect)
-        else -> Column(
-            Modifier.fillMaxSize().background(Ink.colors.bgApp).safeDrawingPadding().padding(Space.gutter),
-            verticalArrangement = Arrangement.spacedBy(Space.sibling),
-        ) {
-            Text("Trip Ledger", style = Ink.type.screenTitle, color = Ink.colors.heading)
-            when (state) {
-                Ui.Loading -> Unit
-                Ui.Disconnected -> {
-                    Text("No Google account connected.", style = Ink.type.body, color = Ink.colors.body)
-                    AppButton("Connect Google account", Modifier.fillMaxWidth(), ButtonKind.PRIMARY, onClick = ::connect)
-                }
-                is Ui.Failed -> {
-                    Text(state.message, style = Ink.type.body, color = Ink.colors.textDanger)
-                    AppButton("Try again", Modifier.fillMaxWidth()) { scope.launch { ui = restore() } }
-                }
-                is Ui.Ready -> Unit
+    fun exportTo(repository: LedgerRepository) {
+        export = Export.Running
+        // Not this screen's scope: leaving the app must not cut an export in half.
+        repository.scope.launch {
+            export = try {
+                TripExport.run(context)
+                Export.Done
+            } catch (failure: CancellationException) {
+                export = Export.Idle
+                throw failure
+            } catch (failure: Exception) {
+                Export.Failed(failure.message?.lineSequence()?.firstOrNull { it.isNotBlank() }?.take(180) ?: "Export failed")
             }
         }
     }
+
+    val phone = Phone(
+        account = account,
+        scan = ScanState.of(scans.lastOrNull()),
+        onScan = { ScanWorker.start(context) },
+        onConnect = ::connect,
+        onRetryAccount = { scope.launch { restore() } },
+        openLink = { link -> if (!openLink(context, link)) scope.launch { notices.say("No app to open it with") } },
+        export = export,
+        onExport = { (opening as? Opening.Ready)?.let { exportTo(it.repository) } },
+    )
+    Frame(opening, phone, notices) { scope.launch { open() } }
+}
+
+private val Exception.reason: String get() = message ?: javaClass.simpleName
+
+private fun openLink(context: Context, link: String): Boolean = try {
+    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link)))
+    true
+} catch (_: ActivityNotFoundException) {
+    false
 }

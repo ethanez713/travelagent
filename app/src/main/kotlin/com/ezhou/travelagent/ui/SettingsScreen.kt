@@ -1,289 +1,228 @@
 package com.ezhou.travelagent.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
-import androidx.work.WorkInfo
-import com.ezhou.travelagent.LedgerRepository
 import com.ezhou.travelagent.R
-import com.ezhou.travelagent.ScanWorker
-import com.ezhou.travelagent.TripExport
+import com.ezhou.travelagent.ScanState
 import java.time.LocalDate
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
 import ledger.Actions
 import ledger.Holiday
 import ledger.HolidayDrafts
+import ledger.Ledger
 import ledger.PlaceAlias
 import ledger.PlaceDirectory
 import ledger.Region
 import ledger.ScanNews
-import ledger.Settings
+import ledger.bookings
+import ledger.dayText
 import ledger.describe
 
 @Composable
-fun SettingsScreen(
-    settings: Settings,
-    today: LocalDate,
-    email: String,
-    scan: WorkInfo?,
-    lastScan: ScanNews?,
-    act: Act,
-    onReconnect: () -> Unit,
-    hiddenCount: Int,
-    onHidden: () -> Unit,
-    onBack: () -> Unit,
-) {
-    val context = LocalContext.current
-    var exporting by remember { mutableStateOf(false) }
-    var exportResult by remember { mutableStateOf<String?>(null) }
-    var exportFailed by remember { mutableStateOf(false) }
-    var home by remember(settings.homePlaces) { mutableStateOf(settings.homePlaces.joinToString(", ")) }
+fun SettingsScreen(ledger: Ledger, phone: Phone, act: Act, nav: Nav) {
+    val settings = ledger.settings
+    val today = Today
     // Which row is being edited, or NEW.
-    var editing by remember { mutableStateOf<Int?>(null) }
+    var editingRegion by remember { mutableStateOf<Int?>(null) }
     var editingAlias by remember { mutableStateOf<Int?>(null) }
     var editingHoliday by remember { mutableStateOf<Int?>(null) }
 
     Column(Modifier.fillMaxSize()) {
-        TopBar("Settings", onBack)
-        Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-                .padding(start = Space.gutter, end = Space.gutter, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(Space.sibling),
-        ) {
-            Eyebrow("Home")
-            PaperCard {
-                Column(verticalArrangement = Arrangement.spacedBy(Space.sibling)) {
-                    Field("Airport codes or cities", home, { home = it }, placeholder = "ORD, MDW, MKE, Chicago")
-                    AppButton(
-                        "Save home",
-                        Modifier.fillMaxWidth(),
-                        enabled = splitPlaces(home) != settings.homePlaces,
-                    ) { act { Actions.setHome(it, splitPlaces(home)) } }
-                }
-            }
-
-            Eyebrow("Regions", settings.regions.size)
-            PaperCard {
-                Text(
-                    "Places you move between without booking anything.",
-                    style = Ink.type.bodySmall,
-                    color = Ink.colors.muted,
-                )
+        TopBar("Settings")
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
+            Group("Gmail", "read only") { GmailRows(phone, ledger.lastScan) }
+            Group("Home", places(settings.homePlaces.size)) { HomeChips(settings.homePlaces, act, nav) }
+            Group("Regions", "no booking needed inside one") {
                 settings.regions.forEachIndexed { index, region ->
-                    ListRow(
-                        title = region.name,
-                        meta = region.places.joinToString(", "),
-                        trailing = { Chevron() },
-                        onClick = { editing = index },
-                    )
+                    GroupRow(region.name, region.places.joinToString(", "), index > 0, { editingRegion = index }) { Chevron() }
                 }
-                ListRow(
-                    title = "Add region",
-                    leading = { Glyph(R.drawable.ic_plus, Ink.colors.textAccent) },
-                    titleColor = Ink.colors.textAccent,
-                    onClick = { editing = NEW },
-                )
+                AddRow("Add region", side = 12.dp) { editingRegion = NEW }
             }
-
-            Eyebrow("Other names for places", settings.placeAliases.size)
-            PaperCard {
-                Text(
-                    "A city's other spellings. ${PlaceDirectory.cityAliases.size} are built in.",
-                    style = Ink.type.bodySmall,
-                    color = Ink.colors.muted,
-                )
+            Group("Other names for places", "${PlaceDirectory.cityAliases.size} built in") {
                 settings.placeAliases.forEachIndexed { index, alias ->
-                    ListRow(
-                        title = "${alias.name} → ${alias.city}",
-                        trailing = { Chevron() },
-                        onClick = { editingAlias = index },
-                    )
+                    GroupRow("${alias.name} → ${alias.city}", null, index > 0, { editingAlias = index }) { Chevron() }
                 }
-                ListRow(
-                    title = "Add a name",
-                    leading = { Glyph(R.drawable.ic_plus, Ink.colors.textAccent) },
-                    titleColor = Ink.colors.textAccent,
-                    onClick = { editingAlias = NEW },
-                )
+                AddRow("Add a name", side = 12.dp) { editingAlias = NEW }
             }
-
-            Eyebrow("Holidays", settings.holidays.size)
-            PaperCard {
-                Text(
-                    "Each one that's on shows as a draft trip, Saturday to Sunday around it.",
-                    style = Ink.type.bodySmall,
-                    color = Ink.colors.muted,
-                )
+            Group("Holidays", "shown as draft trips") {
                 settings.holidays.forEachIndexed { index, holiday ->
-                    ListRow(
-                        title = holiday.name,
-                        meta = holiday.listMeta(today),
-                        trailing = {
-                            Toggle(
-                                checked = holiday.on,
-                                onChange = { on ->
-                                    act { ledger ->
-                                        Actions.setHolidays(
-                                            ledger,
-                                            ledger.settings.holidays.map { item ->
-                                                if (item.id == holiday.id) item.copy(on = on) else item
-                                            },
-                                        )
-                                    }
-                                },
-                                label = holiday.name,
-                            )
-                        },
-                        onClick = { editingHoliday = index },
-                    )
-                }
-                ListRow(
-                    title = "Add holiday",
-                    leading = { Glyph(R.drawable.ic_plus, Ink.colors.textAccent) },
-                    titleColor = Ink.colors.textAccent,
-                    onClick = { editingHoliday = NEW },
-                )
-            }
-
-            Eyebrow("Gmail")
-            PaperCard {
-                Column(verticalArrangement = Arrangement.spacedBy(Space.sibling)) {
-                    Value(email, Ink.colors.body)
-                    Text(
-                        scanStatus(scan, lastScan),
-                        style = Ink.type.bodySmall,
-                        color = if (scan?.state == WorkInfo.State.FAILED) Ink.colors.textDanger else Ink.colors.muted,
-                    )
-                    AppButton("Scan now", Modifier.fillMaxWidth(), enabled = !scan.isRunning) { ScanWorker.start(context) }
-                    AppButton("Reconnect Google", Modifier.fillMaxWidth(), onClick = onReconnect)
-                }
-            }
-
-            Eyebrow("Sheet")
-            PaperCard {
-                Column(verticalArrangement = Arrangement.spacedBy(Space.sibling)) {
-                    AppButton(
-                        if (exporting) "Exporting…" else "Export to Sheet",
-                        Modifier.fillMaxWidth(),
-                        enabled = !exporting,
-                    ) {
-                        if (!exporting) {
-                            exporting = true
-                            exportResult = null
-                            // Not this screen's scope: leaving Settings must not cut an export in half.
-                            LedgerRepository.get(context).scope.launch {
-                                try {
-                                    TripExport.run(context)
-                                    exportFailed = false
-                                    exportResult = "Exported"
-                                } catch (failure: CancellationException) {
-                                    throw failure
-                                } catch (failure: Exception) {
-                                    exportFailed = true
-                                    exportResult = failure.message?.lineSequence()?.firstOrNull { it.isNotBlank() }?.take(180)
-                                        ?: "Export failed"
-                                } finally {
-                                    exporting = false
-                                }
-                            }
-                        }
-                    }
-                    settings.exportSheetId?.let { id ->
-                        AppButton("Open sheet", Modifier.fillMaxWidth()) {
-                            openLink(context, "https://docs.google.com/spreadsheets/d/$id")
-                        }
-                    }
-                    exportResult?.let { text ->
-                        Text(
-                            text,
-                            style = Ink.type.bodySmall,
-                            color = if (exportFailed) Ink.colors.textDanger else Ink.colors.muted,
-                            maxLines = 3,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                    GroupRow(holiday.name, holiday.detail(today), index > 0, { editingHoliday = index }) {
+                        Toggle(holiday.on, holiday.name) { on -> act { it.withHoliday(holiday.id) { item -> item.copy(on = on) } } }
                     }
                 }
+                AddRow("Add holiday", side = 12.dp) { editingHoliday = NEW }
             }
-
-            Eyebrow("Hidden")
-            PaperCard {
-                ListRow(
-                    title = "Not mine, senders and mail",
-                    trailing = {
-                        Value(hiddenCount.toString())
+            Group("Google Sheet", null) { SheetRows(settings.exportSheetId, phone) }
+            val cities = PlaceNames
+            val hidden = HiddenList.entries.associateWith { hiddenRows(it, ledger, today, cities).size }
+            Group("Hidden", hidden.values.sum().toString()) {
+                HiddenList.entries.forEachIndexed { index, list ->
+                    val count = hidden.getValue(list)
+                    GroupRow(list.label, if (list == HiddenList.NOT_MINE) bookings(count) else count.toString(), index > 0, { nav.hidden(list) }) {
                         Chevron()
-                    },
-                    onClick = onHidden,
-                )
+                    }
+                }
             }
         }
     }
 
-    editing?.let { index ->
+    editingRegion?.let { index ->
         RegionSheet(
             existing = settings.regions.getOrNull(index),
-            onSave = { region ->
-                act { Actions.setRegions(it, it.settings.regions.with(index, region)) }
-            },
+            onSave = { region -> act { Actions.setRegions(it, it.settings.regions.with(index, region)) } },
             onRemove = { act { Actions.setRegions(it, it.settings.regions.without(index)) } },
-        ) { editing = null }
+        ) { editingRegion = null }
     }
-
     editingAlias?.let { index ->
         AliasSheet(
             existing = settings.placeAliases.getOrNull(index),
-            onSave = { alias ->
-                act { Actions.setPlaceAliases(it, it.settings.placeAliases.with(index, alias)) }
-            },
+            onSave = { alias -> act { Actions.setPlaceAliases(it, it.settings.placeAliases.with(index, alias)) } },
             onRemove = { act { Actions.setPlaceAliases(it, it.settings.placeAliases.without(index)) } },
         ) { editingAlias = null }
     }
-
     editingHoliday?.let { index ->
         HolidaySheet(
             existing = settings.holidays.getOrNull(index),
             today = today,
-            onSave = { holiday ->
-                act { Actions.setHolidays(it, it.settings.holidays.with(index, holiday)) }
-            },
+            onSave = { holiday -> act { Actions.setHolidays(it, it.settings.holidays.with(index, holiday)) } },
             onRemove = { act { Actions.setHolidays(it, it.settings.holidays.without(index)) } },
         ) { editingHoliday = null }
     }
 }
 
 @Composable
+private fun Group(title: String, fact: String?, content: @Composable ColumnScope.() -> Unit) {
+    Section(title, fact, side = 16.dp)
+    Card(Modifier.padding(horizontal = 12.dp), content)
+}
+
+@Composable
+private fun GroupRow(title: String, detail: String?, rule: Boolean, onClick: (() -> Unit)?, trailing: @Composable () -> Unit) =
+    ListRow(title, meta = detail, side = 12.dp, rule = rule, metaLines = 2, onClick = onClick) { trailing() }
+
+@Composable
+private fun GmailRows(phone: Phone, lastScan: ScanNews?) {
+    val today = Today
+    val account = phone.account
+    val connected = account is Account.Connected
+    ListRow(
+        if (account is Account.Connected) account.email else "Gmail not connected",
+        meta = scanStatus(phone.scan, lastScan, today),
+        side = 12.dp, rule = false, metaLines = 3,
+    ) { AppButton("Scan now", kind = ButtonKind.PRIMARY, enabled = connected && !phone.scan.isRunning, onClick = phone.onScan) }
+    val access = when (account) {
+        Account.Loading -> "checking"
+        is Account.None -> account.problem ?: "not granted"
+        is Account.Unreadable -> account.message
+        is Account.Connected ->
+            if ((phone.scan as? ScanState.Failed)?.why == ScanState.Reason.ACCESS_EXPIRED) "expired" else "granted"
+    }
+    ListRow("Google access", meta = access, side = 12.dp, metaLines = 3) {
+        AppButton(if (connected) "Reconnect" else "Connect", onClick = phone.onConnect)
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun HomeChips(places: List<String>, act: Act, nav: Nav) {
+    FlowRow(
+        Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        places.forEach { place ->
+            Box(
+                Modifier.clip(RoundedCornerShape(Radius.control))
+                    .clickable(onClickLabel = "Remove", role = Role.Button) {
+                        act.undoable("$place removed from home", undo = { now, before -> Actions.setHome(now, before.settings.homePlaces) }) {
+                            Actions.setHome(it, it.settings.homePlaces - place)
+                        }
+                    }
+                    .heightIn(min = Space.touch),
+                contentAlignment = Alignment.Center,
+            ) {
+                Row(
+                    Modifier.clip(RoundedCornerShape(Radius.control)).background(Colors.control).heightIn(min = 32.dp)
+                        .padding(horizontal = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                ) {
+                    Line(place, Type.button)
+                    Glyph(R.drawable.ic_x, Colors.faint, 12.dp)
+                }
+            }
+        }
+        TextAction("+ Add", "Add home") { nav.open(AppSheet.AddHome) }
+    }
+}
+
+@Composable
+private fun SheetRows(sheetId: String?, phone: Phone) {
+    val export = phone.export
+    Column(Modifier.padding(horizontal = 10.dp, vertical = 5.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            AppButton(
+                if (export == Export.Running) "Exporting" else "Export now",
+                Modifier.weight(1f), ButtonKind.PRIMARY, enabled = export != Export.Running, onClick = phone.onExport,
+            )
+            if (sheetId != null) {
+                AppButton("Open sheet", Modifier.weight(1f)) { phone.openLink("https://docs.google.com/spreadsheets/d/$sheetId") }
+            }
+        }
+        when (export) {
+            Export.Done -> Meta("exported", color = Colors.ok)
+            is Export.Failed -> Meta(export.message, color = Colors.gap, maxLines = 3)
+            Export.Idle, Export.Running -> Unit
+        }
+    }
+}
+
+private fun places(count: Int): String = when (count) {
+    0 -> "not set"
+    1 -> "1 place"
+    else -> "$count places"
+}
+
+private fun Ledger.withHoliday(id: String, change: (Holiday) -> Holiday): Ledger =
+    Actions.setHolidays(this, settings.holidays.map { if (it.id == id) change(it) else it })
+
+@Composable
 private fun RegionSheet(existing: Region?, onSave: (Region) -> Unit, onRemove: () -> Unit, onDismiss: () -> Unit) {
     var name by remember { mutableStateOf(existing?.name.orEmpty()) }
     var places by remember { mutableStateOf(existing?.places?.joinToString(", ").orEmpty()) }
-    Sheet(if (existing == null) "Add region" else "Edit region", onDismiss) {
-        Field("Name", name, { name = it }, placeholder = "Pacific Northwest")
-        Field("Airport codes or cities", places, { places = it }, placeholder = "SEA, PDX, PAE")
-        AppButton(
-            "Save",
-            Modifier.fillMaxWidth(),
-            ButtonKind.PRIMARY,
-            enabled = name.isNotBlank() && splitPlaces(places).isNotEmpty(),
-        ) {
+    Sheet(if (existing == null) "Add region" else "Edit region", onDismiss, footer = {
+        SheetButtons("Save", name.isNotBlank() && splitPlaces(places).isNotEmpty(), onDismiss) {
             onSave(Region(name.trim(), splitPlaces(places)))
             onDismiss()
         }
+    }) {
+        Field("Name", name, { name = it }, placeholder = "Pacific Northwest", capitals = KeyboardCapitalization.Words)
+        Field("Airport codes or cities", places, { places = it }, placeholder = "SEA, PDX, PAE", capitals = KeyboardCapitalization.Words)
         if (existing != null) {
-            AppButton("Remove region", Modifier.fillMaxWidth()) {
+            AppButton("Remove region", Modifier.fillMaxWidth(), ButtonKind.DANGER) {
                 onRemove()
                 onDismiss()
             }
@@ -295,20 +234,16 @@ private fun RegionSheet(existing: Region?, onSave: (Region) -> Unit, onRemove: (
 private fun AliasSheet(existing: PlaceAlias?, onSave: (PlaceAlias) -> Unit, onRemove: () -> Unit, onDismiss: () -> Unit) {
     var name by remember { mutableStateOf(existing?.name.orEmpty()) }
     var city by remember { mutableStateOf(existing?.city.orEmpty()) }
-    Sheet(if (existing == null) "Add a name" else "Edit name", onDismiss) {
-        Field("Name as written", name, { name = it }, placeholder = "Lisboa Oriente")
-        Field("City it is", city, { city = it }, placeholder = "Lisbon")
-        AppButton(
-            "Save",
-            Modifier.fillMaxWidth(),
-            ButtonKind.PRIMARY,
-            enabled = name.isNotBlank() && city.isNotBlank(),
-        ) {
+    Sheet(if (existing == null) "Add a name" else "Edit name", onDismiss, footer = {
+        SheetButtons("Save", name.isNotBlank() && city.isNotBlank(), onDismiss) {
             onSave(PlaceAlias(name.trim(), city.trim()))
             onDismiss()
         }
+    }) {
+        Field("Name as written", name, { name = it }, placeholder = "Lisboa Oriente", capitals = KeyboardCapitalization.Words)
+        Field("City it is", city, { city = it }, placeholder = "Lisbon", capitals = KeyboardCapitalization.Words)
         if (existing != null) {
-            AppButton("Remove", Modifier.fillMaxWidth()) {
+            AppButton("Remove name", Modifier.fillMaxWidth(), ButtonKind.DANGER) {
                 onRemove()
                 onDismiss()
             }
@@ -316,10 +251,8 @@ private fun AliasSheet(existing: PlaceAlias?, onSave: (PlaceAlias) -> Unit, onRe
     }
 }
 
-private fun Holiday.listMeta(today: LocalDate): String {
-    val next = HolidayDrafts.next(this, today)?.date?.spoken()
-    return if (next == null) date.describe() else "$next · ${date.describe()}"
-}
+private fun Holiday.detail(today: LocalDate): String =
+    listOfNotNull(HolidayDrafts.next(this, today)?.date?.dayText(today), date.describe()).joinToString(", ")
 
 private const val NEW = -1
 

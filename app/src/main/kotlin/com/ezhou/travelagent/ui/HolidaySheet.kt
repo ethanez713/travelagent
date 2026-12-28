@@ -3,14 +3,14 @@ package com.ezhou.travelagent.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.unit.dp
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.Month
@@ -20,7 +20,8 @@ import ledger.Holiday
 import ledger.HolidayDate
 import ledger.HolidayDrafts
 import ledger.WeekendSide
-import ledger.usRange
+import ledger.dayText
+import ledger.spanText
 
 @Composable
 internal fun HolidaySheet(
@@ -75,55 +76,8 @@ internal fun HolidaySheet(
     )
     val upcoming = HolidayDrafts.occurrences(draft, today, 3)
 
-    Sheet(if (existing == null) "Add holiday" else "Edit holiday", onDismiss) {
-        Field("Name", name, { name = it }, placeholder = "Labor Day")
-        Column(verticalArrangement = Arrangement.spacedBy(Space.tight)) {
-            Text("DATE", style = Ink.type.eyebrow, color = Ink.colors.faint)
-            Segmented(DATE_KIND_LABELS, DATE_KINDS.indexOf(kind)) { index ->
-                kind = DATE_KINDS[index]
-                day = dayIn(kind, month, day)
-            }
-        }
-        when (kind) {
-            DateKind.FIXED -> {
-                PickField("Month", MONTH_LABELS[month - 1], "", null, onClick = { picking = HolidayPick.MONTH })
-                PickField("Day", dayIn(kind, month, day).toString(), "", null, onClick = { picking = HolidayPick.DAY })
-            }
-            DateKind.WEEKDAY -> {
-                PickField("Which", NTH_LABELS[NTHS.indexOf(nth)], "", null, onClick = { picking = HolidayPick.WHICH })
-                PickField("Weekday", WEEKDAY_LABELS[weekday - 1], "", null, onClick = { picking = HolidayPick.WEEKDAY })
-                PickField("Month", MONTH_LABELS[month - 1], "", null, onClick = { picking = HolidayPick.MONTH })
-            }
-            DateKind.LUNAR -> {
-                PickField("Lunar month", month.toString(), "", null, onClick = { picking = HolidayPick.LUNAR_MONTH })
-                PickField("Day", dayIn(kind, month, day).toString(), "", null, onClick = { picking = HolidayPick.LUNAR_DAY })
-            }
-        }
-        if (draft.canFallOnWeekend) {
-            Column(verticalArrangement = Arrangement.spacedBy(Space.tight)) {
-                Text("If it falls on a weekend", style = Ink.type.bodySmall, color = Ink.colors.muted)
-                Segmented(
-                    listOf("Week before", "Week after"),
-                    if (weekendSide == WeekendSide.BEFORE) 0 else 1,
-                ) { index ->
-                    weekendSide = if (index == 0) WeekendSide.BEFORE else WeekendSide.AFTER
-                }
-            }
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(Space.tight)) {
-            Text("NEXT", style = Ink.type.eyebrow, color = Ink.colors.faint)
-            upcoming.forEach { occurrence ->
-                Text(
-                    occurrence.previewLine(),
-                    style = Ink.type.mono,
-                    color = Ink.colors.body,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-        Field("Usual destination", destination, { destination = it }, placeholder = "Portland")
-        AppButton("Save", Modifier.fillMaxWidth(), ButtonKind.PRIMARY, enabled = name.isNotBlank()) {
+    Sheet(if (existing == null) "Add holiday" else "Edit holiday", onDismiss, footer = {
+        SheetButtons("Save", name.isNotBlank(), onDismiss) {
             onSave(
                 Holiday(
                     id = existing?.id ?: Holiday.newId(),
@@ -136,8 +90,50 @@ internal fun HolidaySheet(
             )
             onDismiss()
         }
+    }) {
+        Field("Name", name, { name = it }, placeholder = "Labor Day", capitals = KeyboardCapitalization.Words)
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Meta("Date")
+            Segmented(DATE_KIND_LABELS, DATE_KINDS.indexOf(kind)) { index ->
+                kind = DATE_KINDS[index]
+                day = dayIn(kind, month, day)
+            }
+        }
+        when (kind) {
+            DateKind.FIXED -> {
+                PickField("Month", MONTH_LABELS[month - 1]) { picking = HolidayPick.MONTH }
+                PickField("Day", dayIn(kind, month, day).toString()) { picking = HolidayPick.DAY }
+            }
+            DateKind.WEEKDAY -> {
+                PickField("Which", NTH_LABELS[NTHS.indexOf(nth)]) { picking = HolidayPick.WHICH }
+                PickField("Weekday", WEEKDAY_LABELS[weekday - 1]) { picking = HolidayPick.WEEKDAY }
+                PickField("Month", MONTH_LABELS[month - 1]) { picking = HolidayPick.MONTH }
+            }
+            DateKind.LUNAR -> {
+                PickField("Lunar month", month.toString()) { picking = HolidayPick.LUNAR_MONTH }
+                PickField("Day", dayIn(kind, month, day).toString()) { picking = HolidayPick.LUNAR_DAY }
+            }
+        }
+        if (draft.canFallOnWeekend) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Meta("If it falls on a weekend")
+                Segmented(
+                    listOf("Week before", "Week after"),
+                    if (weekendSide == WeekendSide.BEFORE) 0 else 1,
+                ) { index ->
+                    weekendSide = if (index == 0) WeekendSide.BEFORE else WeekendSide.AFTER
+                }
+            }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Meta("Next")
+            upcoming.forEach { occurrence ->
+                Line(occurrence.previewLine(today), Type.body)
+            }
+        }
+        Field("Usual destination", destination, { destination = it }, placeholder = "optional", capitals = KeyboardCapitalization.Words)
         if (existing != null) {
-            AppButton("Remove", Modifier.fillMaxWidth()) {
+            AppButton("Remove holiday", Modifier.fillMaxWidth(), ButtonKind.DANGER) {
                 onRemove()
                 onDismiss()
             }
@@ -211,8 +207,8 @@ private fun dayIn(kind: DateKind, month: Int, day: Int): Int = when (kind) {
     DateKind.WEEKDAY -> day
 }
 
-private fun HolidayDrafts.Occurrence.previewLine(): String =
-    "${date.spoken()} → trip ${usRange(block.start, block.endInclusive)}"
+private fun HolidayDrafts.Occurrence.previewLine(today: LocalDate): String =
+    "${date.dayText(today)}, trip ${spanText(block.start, block.endInclusive, today, weekdays = false)}"
 
 private val DATE_KINDS = listOf(DateKind.FIXED, DateKind.WEEKDAY, DateKind.LUNAR)
 private val DATE_KIND_LABELS = listOf("Same date", "Weekday", "Lunar")

@@ -9,16 +9,16 @@ an agent surface come later and must not be designed out.
 
 - **Plan.** I create a trip with a name, rough dates and optionally where I'm going. It opens
   with every checklist item missing.
-- **Book.** A confirmation arrives in Gmail. The next scan puts it in the inbox with a proposed
+- **Book.** A confirmation arrives in Gmail. The next scan puts it in the Mail tab with a proposed
   trip; one tap files it and its checklist item turns done.
 - **Rule out.** I mark *don't need a car* or *staying with family*; that item stops asking, on
   that trip only.
-- **Change.** I cancel a flight and buy another. The inbox shows the new one as a change to the
-  old; replacing keeps the old booking, marked superseded. The checklist never flickers red.
+- **Change.** I cancel a flight and buy another. The Mail tab shows the new one as a change to the
+  old; using the newer keeps the old booking, marked superseded. The checklist never flickers red.
 - **Fix.** A parse is wrong. I edit the field in the app; the correction survives every
   re-scan, and the source email is one tap away.
 - **Point at a miss.** The scan overlooked a booking. I label that email *Trip Ledger* in Gmail;
-  the next scan brings it to the top of the home screen, and I enter it from there.
+  the next scan lists it in the Mail tab, and I enter it from there.
 - **Look back.** Past trips appear grouped without asking me, and I edit them the same as
   upcoming ones.
 - **Holidays.** The next Thanksgiving, Christmas, Lunar New Year and Mid-Autumn each show as a
@@ -155,8 +155,8 @@ To sort even when its dates have ended. A cluster whose members are all car rent
 suggested trip: a rental alone is not a trip, and those reservations wait in To sort with no
 proposal.
 
-A merge candidate — rebooking, replacement, soft match — shows in the inbox as a change:
-*replace* marks the older reservation superseded, *keep both* records the pair as kept apart.
+A merge candidate — rebooking, replacement, soft match — shows in To sort as a change:
+*use the newer* marks the older reservation superseded, *keep both* records the pair as kept apart.
 
 ### Holiday drafts
 

@@ -268,14 +268,20 @@ private fun overnightNights(leg: Reservation): Set<LocalDate> {
     return nights
 }
 
-private data class LegLinks(val breaks: List<String>, val unresolved: Boolean)
+/** Two legs in a row that do not meet; [text] is how [ItemResult.gaps] names it. */
+internal data class LinkBreak(val text: String, val next: Reservation)
+
+private data class LegLinks(val breaks: List<LinkBreak>, val unresolved: Boolean)
+
+internal fun linkBreaks(legs: List<Reservation>, cities: Cities): List<LinkBreak> = legLinks(legs, cities).breaks
 
 private fun connections(legs: List<Reservation>, cities: Cities): ItemResult {
     if (legs.isEmpty()) return missing(ChecklistItem.CONNECTIONS, "no travel is filed")
     val found = legLinks(legs, cities)
     return when {
         found.breaks.isNotEmpty() ->
-            missing(ChecklistItem.CONNECTIONS, found.breaks.joinToString("; ")).copy(gaps = found.breaks)
+            missing(ChecklistItem.CONNECTIONS, found.breaks.joinToString("; ") { it.text })
+                .copy(gaps = found.breaks.map { it.text })
         found.unresolved -> unknown(ChecklistItem.CONNECTIONS, "a city does not resolve")
         else -> done(ChecklistItem.CONNECTIONS, legs)
     }
@@ -286,16 +292,18 @@ private fun legLinks(legs: List<Reservation>, cities: Cities): LegLinks {
         val parsed = leg.effective().parsed
         cities.cityOf(parsed.fromName) to cities.cityOf(parsed.toName)
     }
-    val breaks = mutableListOf<String>()
+    val breaks = mutableListOf<LinkBreak>()
     var unresolved = false
     for (index in 1 until ends.size) {
         val arrived = ends[index - 1].second
         val departed = ends[index].first
         when {
             arrived == null || departed == null -> unresolved = true
-            arrived != departed -> breaks += "arrive " +
-                shortPlace(legs[index - 1].effective().parsed.toName) + ", leave from " +
-                shortPlace(legs[index].effective().parsed.fromName)
+            arrived != departed -> breaks += LinkBreak(
+                "arrive " + shortPlace(legs[index - 1].effective().parsed.toName) +
+                    ", leave from " + shortPlace(legs[index].effective().parsed.fromName),
+                next = legs[index],
+            )
         }
     }
     return LegLinks(breaks, unresolved)

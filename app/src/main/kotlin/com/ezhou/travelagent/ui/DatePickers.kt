@@ -1,6 +1,7 @@
 package com.ezhou.travelagent.ui
 
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.DatePicker
@@ -19,13 +20,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.unit.dp
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
 import ledger.Precision
 import ledger.WallTime
+import ledger.text
 
 /**
  * The picker's millis are UTC midnights. A device zone west of Greenwich would otherwise
@@ -55,36 +56,38 @@ fun DateRangeSheet(
         initialSelectedStartDateMillis = startMillis,
         initialSelectedEndDateMillis = endMillis,
     )
-    Sheet("Dates", onDismiss) {
+    val from = state.selectedStartDateMillis?.let(::pickerDate)
+    val to = state.selectedEndDateMillis?.let(::pickerDate)
+    Sheet("Dates", onDismiss, subtitle = rangeText(from, to, Today).ifEmpty { "first day, then last" }, padded = false, footer = {
+        SheetButtons("Done", from != null, onDismiss) {
+            onPick(from, to)
+            onDismiss()
+        }
+    }) {
         DateRangePicker(
             state = state,
-            modifier = Modifier.fillMaxWidth().height(512.dp),
+            modifier = Modifier.fillMaxWidth().height(RANGE_HEIGHT),
             colors = datePickerColors(),
             title = null,
             headline = null,
             showModeToggle = false,
         )
-        AppButton(
-            "Done",
-            Modifier.fillMaxWidth(),
-            ButtonKind.PRIMARY,
-            enabled = state.selectedStartDateMillis != null,
-        ) {
-            onPick(
-                state.selectedStartDateMillis?.let(::pickerDate),
-                state.selectedEndDateMillis?.let(::pickerDate),
-            )
-            onDismiss()
-        }
     }
 }
+
+/** Why a picked date is wrong. One that does not [blocks] can still be saved. */
+class DateProblem(val text: String, val blocks: Boolean)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DateTimeSheet(
+    title: String,
     initial: WallTime?,
+    /** The booking's other end: with no date yet, the picker opens on its month. */
+    near: WallTime?,
     defaultTimed: Boolean,
     onDismiss: () -> Unit,
+    problem: (WallTime) -> DateProblem? = { null },
     onPick: (WallTime) -> Unit,
 ) {
     val withTimeAtOpen = when (initial?.precision) {
@@ -93,92 +96,83 @@ fun DateTimeSheet(
         null -> defaultTimed
     }
     var withTime by remember { mutableStateOf(withTimeAtOpen) }
-    val dateState = rememberDatePickerState(initialSelectedDateMillis = initial?.date?.toPickerMillis())
+    val dateState = rememberDatePickerState(
+        initialSelectedDateMillis = initial?.date?.toPickerMillis(),
+        initialDisplayedMonthMillis = (initial ?: near)?.date?.toPickerMillis(),
+    )
     val seeded = initial?.takeIf { it.precision == Precision.DATETIME }
     val timeState = rememberTimePickerState(
         initialHour = seeded?.value?.hour ?: 8,
         initialMinute = seeded?.value?.minute ?: 0,
-        is24Hour = false,
+        is24Hour = true,
     )
-    Sheet("Date", onDismiss) {
+    val picked = dateState.selectedDateMillis?.let(::pickerDate)?.let { day ->
+        if (withTime) WallTime.dateTime(day.atTime(timeState.hour, timeState.minute), initial?.timezone)
+        else WallTime.date(day, initial?.timezone)
+    }
+    val wrong = picked?.let(problem)
+    Sheet(
+        title,
+        onDismiss,
+        subtitle = picked?.text(Today)?.let { if (wrong == null) it else "$it, ${wrong.text}" } ?: "no date",
+        padded = false,
+        footer = {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Segmented(listOf("Date only", "With time"), if (withTime) 1 else 0, Modifier.weight(1f)) { withTime = it == 1 }
+                if (withTime) TimeInput(timeState, Modifier.height(TIME_HEIGHT), timeInputColors())
+            }
+            if (wrong != null) Meta(wrong.text.replaceFirstChar { it.uppercase() }, color = Colors.gap)
+            SheetButtons("Done", picked != null && wrong?.blocks != true, onDismiss) {
+                picked?.let(onPick)
+                onDismiss()
+            }
+        },
+    ) {
         DatePicker(
             state = dateState,
-            modifier = Modifier.fillMaxWidth().height(512.dp),
+            modifier = Modifier.fillMaxWidth(),
             colors = datePickerColors(),
             title = null,
             headline = null,
             showModeToggle = false,
         )
-        Segmented(listOf("Date only", "With time"), if (withTime) 1 else 0) { withTime = it == 1 }
-        if (withTime) {
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                TimeInput(state = timeState, colors = timeInputColors())
-            }
-        }
-        AppButton(
-            "Done",
-            Modifier.fillMaxWidth(),
-            ButtonKind.PRIMARY,
-            enabled = dateState.selectedDateMillis != null,
-        ) {
-            val millis = dateState.selectedDateMillis ?: return@AppButton
-            val day = pickerDate(millis)
-            val zone = initial?.timezone
-            val picked = if (withTime) {
-                WallTime.dateTime(day.atTime(timeState.hour, timeState.minute), zone)
-            } else {
-                WallTime.date(day, zone)
-            }
-            onPick(picked)
-            onDismiss()
-        }
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun datePickerColors() = DatePickerDefaults.colors(
-    containerColor = Ink.colors.raised,
-    titleContentColor = Ink.colors.muted,
-    headlineContentColor = Ink.colors.heading,
-    weekdayContentColor = Ink.colors.muted,
-    subheadContentColor = Ink.colors.body,
-    navigationContentColor = Ink.colors.heading,
-    yearContentColor = Ink.colors.body,
-    disabledYearContentColor = Ink.colors.faint,
-    currentYearContentColor = Ink.colors.textAccent,
-    selectedYearContentColor = Ink.colors.onAccent,
-    disabledSelectedYearContentColor = Ink.colors.onAccent.copy(alpha = 0.45f),
-    selectedYearContainerColor = Ink.colors.accent,
-    disabledSelectedYearContainerColor = Ink.colors.accent.copy(alpha = 0.45f),
-    dayContentColor = Ink.colors.heading,
-    disabledDayContentColor = Ink.colors.faint,
-    selectedDayContentColor = Ink.colors.onAccent,
-    disabledSelectedDayContentColor = Ink.colors.onAccent.copy(alpha = 0.45f),
-    selectedDayContainerColor = Ink.colors.accent,
-    disabledSelectedDayContainerColor = Ink.colors.accent.copy(alpha = 0.45f),
-    todayContentColor = Ink.colors.textAccent,
-    todayDateBorderColor = Ink.colors.accent,
-    dayInSelectionRangeContentColor = Ink.colors.heading,
-    dayInSelectionRangeContainerColor = Ink.colors.tintSoft,
-    dividerColor = Ink.colors.borderSubtle,
+    containerColor = Colors.surface,
+    titleContentColor = Colors.muted,
+    headlineContentColor = Colors.text,
+    weekdayContentColor = Colors.muted,
+    subheadContentColor = Colors.text,
+    navigationContentColor = Colors.text,
+    yearContentColor = Colors.text,
+    disabledYearContentColor = Colors.muted,
+    currentYearContentColor = Colors.link,
+    selectedYearContentColor = Colors.onPrimary,
+    selectedYearContainerColor = Colors.primary,
+    dayContentColor = Colors.text,
+    disabledDayContentColor = Colors.muted,
+    selectedDayContentColor = Colors.onPrimary,
+    selectedDayContainerColor = Colors.primary,
+    todayContentColor = Colors.link,
+    todayDateBorderColor = Colors.link,
+    dayInSelectionRangeContentColor = Colors.text,
+    dayInSelectionRangeContainerColor = Colors.line,
+    dividerColor = Colors.line,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun timeInputColors() = TimePickerDefaults.colors(
-    clockDialColor = Ink.colors.bgSunken,
-    clockDialSelectedContentColor = Ink.colors.onAccent,
-    clockDialUnselectedContentColor = Ink.colors.heading,
-    selectorColor = Ink.colors.accent,
-    containerColor = Ink.colors.raised,
-    periodSelectorBorderColor = Ink.colors.borderStrong,
-    periodSelectorSelectedContainerColor = Ink.colors.accent,
-    periodSelectorUnselectedContainerColor = Ink.colors.bgSunken,
-    periodSelectorSelectedContentColor = Ink.colors.onAccent,
-    periodSelectorUnselectedContentColor = Ink.colors.heading,
-    timeSelectorSelectedContainerColor = Ink.colors.accent,
-    timeSelectorUnselectedContainerColor = Ink.colors.bgSunken,
-    timeSelectorSelectedContentColor = Ink.colors.onAccent,
-    timeSelectorUnselectedContentColor = Ink.colors.heading,
+    containerColor = Colors.surface,
+    timeSelectorSelectedContainerColor = Colors.background,
+    timeSelectorUnselectedContainerColor = Colors.background,
+    timeSelectorSelectedContentColor = Colors.text,
+    timeSelectorUnselectedContentColor = Colors.text,
 )
+
+private val RANGE_HEIGHT = 440.dp
+private val TIME_HEIGHT = 84.dp

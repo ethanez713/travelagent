@@ -14,6 +14,9 @@ import google.GmailApiSource
 import google.GoogleApis
 import kotlinx.coroutines.CancellationException
 import java.io.File
+import java.net.ConnectException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import java.time.LocalDate
 import ledger.Absorb
 import ledger.CandidateQuery
@@ -31,13 +34,14 @@ class ScanWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
 
     override suspend fun doWork(): Result = try {
         val account = TokenStore(applicationContext).load()
-        if (account == null) failed("No Google account connected.") else scan(account)
+        if (account == null) failed(ScanState.Reason.NOT_CONNECTED, "No Google account connected.") else scan(account)
     } catch (failure: CancellationException) {
         throw failure
     } catch (failure: ReAuthRequired) {
-        failed("Reconnect Google: ${failure.message}")
+        failed(ScanState.Reason.ACCESS_EXPIRED, "Reconnect Google: ${failure.message}")
     } catch (failure: Exception) {
-        failed(failure.message ?: failure.javaClass.simpleName)
+        val why = if (failure.isLostNetwork) ScanState.Reason.OFFLINE else ScanState.Reason.OTHER
+        failed(why, failure.message ?: failure.javaClass.simpleName)
     }
 
     private suspend fun scan(account: TokenStore.StoredAccount): Result {
@@ -71,16 +75,23 @@ class ScanWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             Log.w(TAG, "Sheet export failed: ${failure.message}")
         }
         return if (totals.unfetched == 0) Result.success()
-        else failed("${totals.unfetched} emails could not be fetched. Scan again to retry them.")
+        else failed(ScanState.Reason.SOME_UNFETCHED, "${totals.unfetched} emails could not be fetched. Scan again to retry them.")
     }
 
-    private fun failed(message: String) = Result.failure(workDataOf(KEY_ERROR to message))
+    private fun failed(why: ScanState.Reason, message: String) =
+        Result.failure(workDataOf(KEY_REASON to why.name, KEY_ERROR to message))
+
+    private val Throwable.isLostNetwork: Boolean
+        get() = generateSequence(this) { it.cause }.take(5).any {
+            it is UnknownHostException || it is ConnectException || it is SocketTimeoutException
+        }
 
     companion object {
         const val NAME = "scan"
         const val KEY_FETCHED = "fetched"
         const val KEY_TOTAL = "total"
         const val KEY_ERROR = "error"
+        const val KEY_REASON = "reason"
         private const val TAG = "ScanWorker"
 
         /** The first scan reaches back a year to catch bookings made long before the trip. */
