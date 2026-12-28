@@ -29,6 +29,14 @@ android {
         release {
             isMinifyEnabled = false
         }
+        // The app over an invented ledger, installed beside the real one: no account, no scan, nothing sent.
+        create("sample") {
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".sample"
+            matchingFallbacks += "debug"
+            buildConfigField("String", "GOOGLE_CLIENT_ID", "\"\"")
+            manifestPlaceholders["appAuthRedirectScheme"] = "com.ezhou.travelagent.sample"
+        }
     }
 
     compileOptions {
@@ -52,6 +60,12 @@ android {
     // The extractor's Apache mime4j jars each carry a build-metadata file of this name.
     packaging {
         resources.excludes += "META-INF/DEPENDENCIES"
+    }
+}
+
+androidComponents {
+    beforeVariants(selector().withBuildType("sample")) {
+        (it as com.android.build.api.variant.HasUnitTestBuilder).enableUnitTest = false
     }
 }
 
