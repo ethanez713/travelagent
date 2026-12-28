@@ -47,7 +47,7 @@ private fun TripView.bedWords(nights: List<LocalDate>): String {
     }
 }
 
-/** What a checklist cell reads under its [ChecklistItem.shortLabel]. */
+/** What a checklist row reads at its end: how much of the item is settled, or by what. */
 fun TripView.cellText(result: ItemResult): String = when (result.state) {
     ItemResult.State.UNKNOWN -> "unclear"
     ItemResult.State.NOT_NEEDED -> "not needed"

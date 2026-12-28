@@ -44,8 +44,8 @@ import ledger.Dashboard
 import ledger.NewsBooking
 import ledger.ScanNews
 import ledger.bookings
-import ledger.isOpen
 import ledger.name
+import ledger.openWords
 import ledger.spanText
 import ledger.whenText
 
@@ -121,8 +121,9 @@ fun ScanAction(phone: Phone) {
 @Composable
 private fun Counts(dashboard: Dashboard, nav: Nav) {
     val trips = dashboard.upcoming.filter { !it.draft && !it.suggested }
-    val open = trips.sumOf { view -> view.checklist.items.count { it.isOpen } }
+    val toBook = trips.sumOf { view -> view.checklist.items.count { it.item != null && view.openWords(it) != null } }
     val toSort = dashboard.answersWanted
+    val drafts = dashboard.upcoming.count { it.draft }
     Row(
         Modifier.fillMaxWidth().padding(horizontal = Space.side).padding(bottom = 7.dp).height(IntrinsicSize.Min)
             .clip(RoundedCornerShape(Radius.strip)).background(Colors.surface),
@@ -130,11 +131,11 @@ private fun Counts(dashboard: Dashboard, nav: Nav) {
     ) {
         Count(trips.size, "upcoming")
         Divider()
-        Count(open, "open items", if (open > 0) Colors.gap else Colors.text)
+        Count(toBook, "to book", if (toBook > 0) Colors.gap else Colors.text)
         Divider()
         Count(toSort, "to sort", if (toSort > 0) Colors.gap else Colors.text) { nav.tab(Tab.MAIL) }
         Divider()
-        Count(dashboard.upcoming.count { it.draft }, "drafts")
+        Count(drafts, if (drafts == 1) "draft" else "drafts")
     }
 }
 

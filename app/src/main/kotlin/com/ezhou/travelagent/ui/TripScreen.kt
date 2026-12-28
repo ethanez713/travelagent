@@ -3,15 +3,10 @@ package com.ezhou.travelagent.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -28,8 +23,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextDecoration
@@ -47,14 +40,12 @@ import ledger.TripView
 import ledger.between
 import ledger.bookings
 import ledger.brief
-import ledger.cellText
 import ledger.countdown
 import ledger.days
 import ledger.isOpen
 import ledger.nightCount
 import ledger.outsideTrip
 import ledger.setAside
-import ledger.shortLabel
 import ledger.spanText
 import ledger.standing
 import ledger.text
@@ -72,7 +63,6 @@ fun TripScreen(view: TripView, sides: WindowInsets, act: Act, nav: Nav) {
             Modifier.fillMaxSize().windowInsetsPadding(sides),
             contentPadding = PaddingValues(bottom = 20.dp),
         ) {
-            item { ChecklistStrip(view) { nav.open(AppSheet.Item(view.key, it.id)) } }
             if (view.suggested) item {
                 Column(Modifier.padding(horizontal = Space.side, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Meta("suggested from your bookings")
@@ -153,27 +143,26 @@ private fun TripHeader(view: TripView, sides: WindowInsets, nav: Nav) {
                 )
                 if (facts.isNotEmpty()) Meta(facts.joinToString(", "), color = TripHead.muted)
             }
-            if (!view.draft) {
-                RibbonBar(
-                    view.ribbon, RibbonKind.HEAD,
-                    words = { piece ->
-                        when (piece) {
-                            is RibbonPiece.Nights -> listOfNotNull(piece.city, piece.note).ifEmpty { piece.words(cities) }
-                            is RibbonPiece.NoBed -> piece.dayWords()
-                            else -> emptyList()
-                        }
-                    },
-                    under = { piece ->
-                        when (piece) {
-                            is RibbonPiece.Nights -> piece.nights.first().dayOfMonth
-                            is RibbonPiece.NoBed -> piece.nights.first().dayOfMonth
-                            is RibbonPiece.Ride -> piece.date?.dayOfMonth
-                            is RibbonPiece.NoRide -> (if (piece.item == ChecklistItem.GETTING_THERE) view.start else view.end)?.dayOfMonth
-                            is RibbonPiece.Break -> piece.date?.dayOfMonth
-                        }?.toString()
-                    },
-                )
-            }
+            TripRibbon(
+                view, RibbonKind.HEAD,
+                words = { piece ->
+                    when (piece) {
+                        is RibbonPiece.Nights -> listOfNotNull(piece.city, piece.note).ifEmpty { piece.words(cities) }
+                        is RibbonPiece.NoBed -> listOf(if (piece.unclear) "bed unclear" else "no bed", nights(piece.nights.size), "${piece.nights.size}")
+                        else -> emptyList()
+                    }
+                },
+                under = { piece ->
+                    when (piece) {
+                        is RibbonPiece.Nights -> piece.nights.first()
+                        is RibbonPiece.NoBed -> piece.nights.first()
+                        is RibbonPiece.Ride -> piece.date
+                        is RibbonPiece.NoRide -> if (piece.item == ChecklistItem.GETTING_THERE) view.start else view.end
+                        is RibbonPiece.Break -> null
+                    }?.dayOfMonth?.toString()
+                },
+                onItem = { nav.open(AppSheet.Item(view.key, it.id)) },
+            )
         }
     }
 }
@@ -183,41 +172,6 @@ fun RibbonPiece.NoBed.dayWords(): List<String> {
     val first = nights.first().dayOfMonth
     val last = nights.last().dayOfMonth
     return if (nights.size == 1) listOf("$first") else listOf("$first to $last", nights.size.toString())
-}
-
-/** The five standing questions of a trip. Your own items are in [toDo]. */
-@Composable
-private fun ChecklistStrip(view: TripView, onItem: (ItemResult) -> Unit) {
-    val items = view.checklist.items.filter { it.item != null }
-    if (items.isEmpty()) return
-    Column {
-        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-            items.forEachIndexed { index, item ->
-                if (index > 0) Spacer(Modifier.width(1.dp).fillMaxHeight().background(Colors.line))
-                ChecklistCell(view, item) { onItem(item) }
-            }
-        }
-        Rule()
-    }
-}
-
-@Composable
-private fun RowScope.ChecklistCell(view: TripView, item: ItemResult, onClick: () -> Unit) {
-    val spoken = item.spoken()
-    Column(
-        Modifier.weight(1f).clickable(role = Role.Button, onClick = onClick)
-            .clearAndSetSemantics {
-                contentDescription = spoken
-                onClick("Open") { onClick(); true }
-            }
-            .heightIn(min = 58.dp).padding(horizontal = 2.dp, vertical = 5.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Glyph(itemIcon(item), stateColor(item.state), 16.dp)
-        Line(item.item!!.shortLabel, Type.tiny, Colors.muted, Modifier.padding(top = 2.dp))
-        Line(view.cellText(item), Type.metaStrong, if (item.isOpen) stateColor(item.state) else Colors.text)
-    }
 }
 
 @Composable

@@ -2,6 +2,7 @@ package com.ezhou.travelagent.ui
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -126,9 +127,8 @@ private fun SurroundingRibbon(trip: TripView, reservation: Reservation, today: L
     val at = trip.ribbon.indexOfFirst { it.isThis() }
     if (at < 0) return
     val window = trip.ribbon.subList(maxOf(0, at - NEIGHBOURS), minOf(trip.ribbon.size, at + NEIGHBOURS + 1))
-    RibbonBar(
-        window, RibbonKind.BOOKING, Modifier.padding(start = Space.side, end = Space.side, bottom = 9.dp),
-        words = { piece ->
+    Box(Modifier.padding(start = Space.side, end = Space.side, bottom = 9.dp)) {
+        RibbonBar(window, RibbonKind.BOOKING) { piece ->
             when (piece) {
                 is RibbonPiece.Nights -> {
                     val stay = piece.words(cities)
@@ -142,8 +142,8 @@ private fun SurroundingRibbon(trip: TripView, reservation: Reservation, today: L
                 is RibbonPiece.NoBed -> piece.dayWords()
                 else -> emptyList()
             }
-        },
-    )
+        }
+    }
 }
 
 @Composable

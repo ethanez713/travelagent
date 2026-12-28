@@ -51,7 +51,8 @@ fun TripView.days(): List<TripDay> {
                 val leaving = piece.item == ChecklistItem.GETTING_THERE
                 add(if (leaving) start else end, if (leaving) LocalTime.MIN else LocalTime.MAX, DayRow.NoRide(piece.item, piece.unclear))
             }
-            is RibbonPiece.Break -> add(piece.date, LocalTime.MIN, DayRow.Break(piece.text))
+            is RibbonPiece.Break ->
+                if (piece.link == RibbonPiece.Break.Link.OPEN) add(piece.date, LocalTime.MIN, DayRow.Break(piece.text))
             is RibbonPiece.Ride, is RibbonPiece.Nights -> Unit
         }
     }

@@ -271,9 +271,14 @@ private fun overnightNights(leg: Reservation): Set<LocalDate> {
 /** Two legs in a row that do not meet; [text] is how [ItemResult.gaps] names it. */
 internal data class LinkBreak(val text: String, val next: Reservation)
 
-private data class LegLinks(val breaks: List<LinkBreak>, val unresolved: Boolean)
+private data class LegLinks(val breaks: List<LinkBreak>, val unclear: Set<String>) {
+    val unresolved: Boolean get() = unclear.isNotEmpty()
+}
 
 internal fun linkBreaks(legs: List<Reservation>, cities: Cities): List<LinkBreak> = legLinks(legs, cities).breaks
+
+/** The legs that may or may not start where the one before ended. */
+internal fun unclearLinks(legs: List<Reservation>, cities: Cities): Set<String> = legLinks(legs, cities).unclear
 
 private fun connections(legs: List<Reservation>, cities: Cities): ItemResult {
     if (legs.isEmpty()) return missing(ChecklistItem.CONNECTIONS, "no travel is filed")
@@ -293,12 +298,12 @@ private fun legLinks(legs: List<Reservation>, cities: Cities): LegLinks {
         cities.cityOf(parsed.fromName) to cities.cityOf(parsed.toName)
     }
     val breaks = mutableListOf<LinkBreak>()
-    var unresolved = false
+    val unclear = mutableSetOf<String>()
     for (index in 1 until ends.size) {
         val arrived = ends[index - 1].second
         val departed = ends[index].first
         when {
-            arrived == null || departed == null -> unresolved = true
+            arrived == null || departed == null -> unclear += legs[index].reservationId
             arrived != departed -> breaks += LinkBreak(
                 "arrive " + shortPlace(legs[index - 1].effective().parsed.toName) +
                     ", leave from " + shortPlace(legs[index].effective().parsed.fromName),
@@ -306,7 +311,7 @@ private fun legLinks(legs: List<Reservation>, cities: Cities): LegLinks {
             )
         }
     }
-    return LegLinks(breaks, unresolved)
+    return LegLinks(breaks, unclear)
 }
 
 private fun gettingAround(active: List<Reservation>): ItemResult {

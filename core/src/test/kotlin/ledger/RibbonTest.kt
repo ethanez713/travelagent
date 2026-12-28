@@ -61,6 +61,42 @@ class RibbonTest {
     }
 
     @Test
+    fun `every piece answers for one checklist item`() {
+        val view = iberia()
+        assertEquals(
+            listOf(
+                ChecklistItem.GETTING_THERE, ChecklistItem.BEDS, ChecklistItem.CONNECTIONS,
+                ChecklistItem.BEDS, ChecklistItem.BEDS, ChecklistItem.GETTING_BACK,
+            ),
+            view.ribbon.map { view.itemOf(it)?.item },
+        )
+    }
+
+    @Test
+    fun `a break you settled stays on the ribbon as settled`() {
+        val legs = arrayOf(
+            flight("WN", "2", "2026-11-02T12:00", from = "ORD", to = "SEA"),
+            flight("WN", "3", "2026-11-04T08:00", from = "PDX", to = "ORD"),
+        )
+        fun links(trip: Trip) = tripView(trip, *legs).ribbon.filterIsInstance<RibbonPiece.Break>().map { it.link }
+        val mark = Mark(Mark.Kind.HANDLED, "driving", covers = tripView(Trip("Coast"), *legs).item(ChecklistItem.CONNECTIONS)!!.gaps)
+        assertEquals(listOf(RibbonPiece.Break.Link.OPEN), links(Trip("Coast")))
+        assertEquals(listOf(RibbonPiece.Break.Link.SETTLED), links(Trip("Coast", marks = mapOf(ChecklistItem.CONNECTIONS to mark))))
+    }
+
+    @Test
+    fun `a place with no known city leaves the link before it unclear`() {
+        val view = tripView(
+            Trip("Coast"),
+            flight("WN", "2", "2026-11-02T12:00", from = "ORD", to = "SEA"),
+            flight("WN", "3", "2026-11-04T08:00", to = "ORD").copy(fromName = null),
+        )
+        val links = view.ribbon.filterIsInstance<RibbonPiece.Break>()
+        assertEquals(listOf(RibbonPiece.Break.Link.UNCLEAR), links.map { it.link })
+        assertTrue(view.days().flatMap { it.rows }.none { it is DayRow.Break })
+    }
+
+    @Test
     fun `a stay with no check-out leaves the nights after it unclear, not open`() {
         val view = tripView(
             Trip("Coast", day("2026-11-02"), day("2026-11-05")),

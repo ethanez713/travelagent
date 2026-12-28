@@ -13,8 +13,10 @@ sealed interface RibbonPiece {
     /** The way [item] asks for, with nothing booked. */
     data class NoRide(val item: ChecklistItem, val unclear: Boolean) : RibbonPiece
 
-    /** Two rides that do not meet. */
-    data class Break(val text: String, val date: LocalDate?) : RibbonPiece
+    /** Two rides that do not meet, or, when [link] is unclear, that a place with no city leaves undecided. */
+    data class Break(val text: String, val date: LocalDate?, val link: Link = Link.OPEN) : RibbonPiece {
+        enum class Link { OPEN, UNCLEAR, SETTLED }
+    }
 
     /** Nights with a bed: [stay] is the booking, or null when you settled them with [note]. */
     data class Nights(
@@ -37,6 +39,27 @@ val TripView.nightCount: Int
             else -> 0
         }
     }
+
+/** The checklist item a [piece] of the ribbon answers for. */
+fun TripView.itemOf(piece: RibbonPiece): ItemResult? = item(
+    when (piece) {
+        is RibbonPiece.NoRide -> piece.item
+        is RibbonPiece.Break -> ChecklistItem.CONNECTIONS
+        is RibbonPiece.Nights, is RibbonPiece.NoBed -> ChecklistItem.BEDS
+        is RibbonPiece.Ride -> when {
+            // Without a home every leg is evidence of getting there, so only the first ride stands for it.
+            piece == ribbon.firstOrNull { it is RibbonPiece.Ride } && settles(piece, ChecklistItem.GETTING_THERE) ->
+                ChecklistItem.GETTING_THERE
+            settles(piece, ChecklistItem.GETTING_BACK) -> ChecklistItem.GETTING_BACK
+            else -> ChecklistItem.CONNECTIONS
+        }
+    },
+)
+
+private fun TripView.settles(ride: RibbonPiece.Ride, item: ChecklistItem): Boolean {
+    val evidence = item(item)?.evidence.orEmpty().map { it.reservationId }
+    return ride.legs.any { it.reservationId in evidence }
+}
 
 object Ribbon {
 
@@ -68,9 +91,10 @@ object Ribbon {
         private val items = checklist.items.filter { it.item != null }.associateBy { it.item }
         private val beds = items[ChecklistItem.BEDS]
         private val openNights = beds?.nights.orEmpty().toSet()
-        private val breakBefore = linkBreaks(legs, cities)
-            .filter { it.text in items[ChecklistItem.CONNECTIONS]?.gaps.orEmpty() }
-            .associateBy { it.next.reservationId }
+        private val openLinks = items[ChecklistItem.CONNECTIONS]?.gaps.orEmpty().toSet()
+        private val breakBefore = linkBreaks(legs, cities).associateBy { it.next.reservationId }
+        private val unclearBefore =
+            if (items[ChecklistItem.CONNECTIONS]?.state == ItemResult.State.UNKNOWN) unclearLinks(legs, cities) else emptySet()
         private val pieces = mutableListOf<RibbonPiece>()
 
         /** The city the last leg or stay put you in, for a night that does not say where it is. */
@@ -98,7 +122,13 @@ object Ribbon {
         }
 
         private fun ride(leg: Reservation) {
-            breakBefore[leg.reservationId]?.let { pieces += RibbonPiece.Break(it.text, leg.departureDate()) }
+            breakBefore[leg.reservationId]?.let {
+                val link = if (it.text in openLinks) RibbonPiece.Break.Link.OPEN else RibbonPiece.Break.Link.SETTLED
+                pieces += RibbonPiece.Break(it.text, leg.departureDate(), link)
+            }
+            if (leg.reservationId in unclearBefore) {
+                pieces += RibbonPiece.Break("a city does not resolve", leg.departureDate(), RibbonPiece.Break.Link.UNCLEAR)
+            }
             val type = leg.effective().type
             val before = pieces.lastOrNull()
             if (before is RibbonPiece.Ride && before.type == type) {

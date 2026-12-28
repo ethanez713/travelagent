@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import com.ezhou.travelagent.R
@@ -17,8 +18,11 @@ import ledger.Reservation
 import ledger.Trip
 import ledger.TripView
 import ledger.UnreadMail
+import ledger.cellText
+import ledger.isOpen
 import ledger.name
 import ledger.spanText
+import ledger.title
 import ledger.whenText
 
 /** Shows [sheet], or closes it when what it is about has gone. */
@@ -33,6 +37,7 @@ fun OpenSheet(sheet: AppSheet, dashboard: Dashboard, ledger: Ledger, phone: Phon
         AppSheet.NewTrip -> TripFormSheet(null, null, act, onDismiss = nav.close)
         AppSheet.AddHome -> AddHomeSheet(ledger.settings.homePlaces, act, nav.close)
         is AppSheet.TripMenu -> onTrip(sheet.trip) { TripMenuSheet(it, act, nav) }
+        is AppSheet.Checklist -> onTrip(sheet.trip) { ChecklistSheet(it, nav) }
         is AppSheet.Rename -> onTrip(sheet.trip) { view ->
             NameSheet("Rename", view.title, nav.close) { name -> act { Actions.renameTrip(it, view.trip.id, name, view.title) } }
         }
@@ -93,12 +98,37 @@ private fun TripMenuSheet(view: TripView, act: Act, nav: Nav) {
         return
     }
     Sheet(view.title, nav.close, subtitle = view.spanText(Today), padded = false) {
+        val standing = view.checklist.items.filter { it.item != null }
+        if (standing.isNotEmpty()) {
+            ListRow(
+                "Checklist", meta = "${standing.count { !it.isOpen }} of ${standing.size} settled", icon = R.drawable.ic_circle_check,
+                onClick = { nav.open(AppSheet.Checklist(view.key)) },
+            ) { Chevron() }
+        }
         ListRow("Rename", icon = R.drawable.ic_pencil, onClick = { nav.open(AppSheet.Rename(view.key)) }) { Chevron() }
         ListRow("Edit trip", meta = "name, dates, destination", icon = R.drawable.ic_calendar_days, onClick = {
             nav.open(AppSheet.EditTrip(view.key))
         }) { Chevron() }
         ListRow("Add booking", icon = R.drawable.ic_plus, onClick = { nav.open(AppSheet.AddBooking(view.key)) }) { Chevron() }
         ListRow("Delete trip", icon = R.drawable.ic_x, iconTint = Colors.gap, titleColor = Colors.gap, onClick = { confirming = true })
+    }
+}
+
+/** All five standing questions of a trip, those the ribbon has no tile for included. */
+@Composable
+private fun ChecklistSheet(view: TripView, nav: Nav) {
+    Sheet("Checklist", nav.close, subtitle = view.title, padded = false) {
+        view.checklist.items.filter { it.item != null }.forEach { result ->
+            ListRow(
+                result.title,
+                Modifier.semantics(mergeDescendants = true) {},
+                icon = itemIcon(result), iconTint = stateColor(result.state),
+                onClick = { nav.open(AppSheet.Item(view.key, result.id)) },
+            ) {
+                Line(view.cellText(result), Type.metaStrong, if (result.isOpen) stateColor(result.state) else Colors.muted)
+                Chevron()
+            }
+        }
     }
 }
 

@@ -3,10 +3,7 @@ package com.ezhou.travelagent.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -17,8 +14,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
 import com.ezhou.travelagent.R
 import ledger.ItemResult
@@ -31,20 +26,25 @@ import ledger.dayText
 import ledger.isOpen
 import ledger.name
 import ledger.nightCount
-import ledger.openWords
 import ledger.spanText
 
 private fun RibbonPiece.cardWords(cities: ledger.Cities): List<String> = when (this) {
     is RibbonPiece.Nights -> words(cities)
-    is RibbonPiece.NoBed -> listOf(nights(nights.size), nights.size.toString())
+    is RibbonPiece.NoBed -> {
+        val state = if (unclear) "bed unclear" else "no bed"
+        listOf("$state, ${nights(nights.size)}", nights(nights.size), nights.size.toString())
+    }
     else -> emptyList()
 }
 
-/** `8 nights, 4 of 5`: how long, and how much of its checklist is settled. */
-fun TripView.progressText(): String = listOfNotNull(
-    nightCount.takeIf { it > 0 }?.let(::nights),
-    if (total > 0) "$done of $total" else null,
-).joinToString(", ")
+/** `8 nights, 1 to do`: how long, and your own items still open. */
+private fun TripView.lengthText(): String {
+    val toDo = checklist.items.count { it.item == null && it.isOpen }
+    return listOfNotNull(
+        nightCount.takeIf { it > 0 }?.let(::nights),
+        if (toDo > 0) "$toDo to do" else null,
+    ).joinToString(", ")
+}
 
 @Composable
 fun TripCard(view: TripView, onOpen: () -> Unit, onItem: (ItemResult) -> Unit, onPending: () -> Unit) {
@@ -61,55 +61,11 @@ fun TripCard(view: TripView, onOpen: () -> Unit, onItem: (ItemResult) -> Unit, o
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Meta(view.spanText(Today), Modifier.weight(1f))
-                Meta(view.progressText())
+                Meta(view.lengthText())
             }
         }
-        RibbonBar(view.ribbon, RibbonKind.CARD, words = { it.cardWords(cities) })
-        ChecklistChips(view, onItem)
+        TripRibbon(view, RibbonKind.CARD, words = { it.cardWords(cities) }, onItem = onItem)
         if (view.pending.isNotEmpty()) PendingStrip(view.pending, onPending)
-    }
-}
-
-/** The checklist as icons: a settled item is its icon alone, an open one says what is missing. */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-fun ChecklistChips(view: TripView, onItem: ((ItemResult) -> Unit)?) {
-    val standard = view.checklist.items.filter { it.item != null }
-    if (view.checklist.items.isEmpty()) return
-    val custom = view.checklist.items.count { it.item == null && it.isOpen }
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        standard.forEach { item -> Chip(item, view.openWords(item), onItem?.let { tap -> { tap(item) } }) }
-        when {
-            custom > 0 -> Line("$custom to do", Type.metaStrong, Colors.soon, Modifier.padding(horizontal = 3.dp))
-            view.checklist.items.none { it.isOpen } -> Meta("all booked", Modifier.padding(horizontal = 3.dp))
-        }
-    }
-}
-
-@Composable
-private fun Chip(item: ItemResult, words: String?, onClick: (() -> Unit)?) {
-    val color = stateColor(item.state)
-    val spoken = item.spoken()
-    Box(
-        Modifier.overhang(16.dp).clip(RoundedCornerShape(Radius.bar))
-            .then(if (onClick == null) Modifier else Modifier.clickable(onClickLabel = "Open", role = Role.Button, onClick = onClick))
-            .clearAndSetSemantics {
-                contentDescription = spoken
-                if (onClick != null) {
-                    this[androidx.compose.ui.semantics.SemanticsActions.OnClick] =
-                        androidx.compose.ui.semantics.AccessibilityAction("Open") { onClick(); true }
-                }
-            }
-            .padding(horizontal = 3.dp),
-        contentAlignment = Alignment.CenterStart,
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            Glyph(itemIcon(item), color, 14.dp)
-            if (words != null) Line(words, Type.metaStrong, color)
-        }
     }
 }
 
@@ -179,8 +135,7 @@ fun SuggestedCard(view: TripView, onOpen: () -> Unit, onKeep: () -> Unit, onRena
                 Line(view.title, Type.card, modifier = Modifier.weight(1f))
                 Meta("${view.spanText(Today)}, ${bookings(view.members.size)}")
             }
-            RibbonBar(view.ribbon, RibbonKind.CARD, words = { it.cardWords(cities) })
-            ChecklistChips(view, onItem = null)
+            TripRibbon(view, RibbonKind.CARD, words = { it.cardWords(cities) })
             SuggestionButtons(view, onKeep, onRename, onNotATrip)
         }
     }

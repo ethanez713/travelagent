@@ -23,6 +23,7 @@ sealed interface AppSheet {
     data object NewTrip : AppSheet
     data object AddHome : AppSheet
     data class TripMenu(val trip: String) : AppSheet
+    data class Checklist(val trip: String) : AppSheet
     data class Rename(val trip: String) : AppSheet
     data class EditTrip(val trip: String) : AppSheet
     data class Plan(val trip: String) : AppSheet
