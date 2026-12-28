@@ -252,10 +252,9 @@ private fun LazyListScope.news(dashboard: Dashboard, act: Act, nav: Nav) {
     val unread = dashboard.newsUnread.size
     if (dashboard.news.isEmpty() && unread == 0) return
     item {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Section("New from the last scan", modifier = Modifier.weight(1f))
+        Section("New from the last scan", action = {
             Box(Modifier.padding(end = 8.dp)) { TextAction("Clear", "Clear what is new") { act { Actions.clearScanNews(it) } } }
-        }
+        })
     }
     item {
         Card(Modifier.padding(start = Space.side, end = Space.side, bottom = 8.dp)) {
@@ -277,6 +276,7 @@ private fun NewsRow(row: NewsBooking, rule: Boolean, nav: Nav) {
     ListRow(
         booking.name(PlaceNames),
         meta = "${booking.whenText(Today)}, ${row.where}",
+        metaLines = 2,
         icon = typeIcon(booking.effective().type),
         side = 12.dp,
         rule = rule,

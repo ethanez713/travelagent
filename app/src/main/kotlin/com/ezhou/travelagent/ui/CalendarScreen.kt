@@ -204,7 +204,7 @@ private fun Bar(
     val frame = Modifier.width(width).height(BAR).clip(shape)
     val firstDay = week.days[bar.firstColumn]
     // A stay that runs on from the row above is not named again, except where a month opens.
-    fun opensHere(nights: List<LocalDate>) = nights.firstOrNull() == firstDay || firstDay?.dayOfMonth == 1
+    val named = bar.opens || firstDay?.dayOfMonth == 1
     when (val piece = bar.piece) {
         null -> Dashed(frame, if (selected) Colors.text else Colors.faint) {
             val state = if (view.draft) "draft" else if (view.suggested) "suggested" else null
@@ -216,13 +216,13 @@ private fun Bar(
         is RibbonPiece.NoRide -> Dashed(frame, Colors.gap, center = true) { Glyph(R.drawable.ic_plane, Colors.gap, 12.dp) }
         is RibbonPiece.Break -> Dashed(frame, Colors.gap, center = true) { Glyph(R.drawable.ic_repeat, Colors.gap, 12.dp) }
         is RibbonPiece.Nights -> Solid(frame, if (past) Colors.control else tones[piece.city] ?: Colors.cities.first()) {
-            if (opensHere(piece.nights)) Fitting(listOf(bar.label), width, Type.tinyStrong, if (past) Colors.muted else Colors.onTile, INSET)
+            if (named) Fitting(listOf(bar.label), width, Type.tinyStrong, if (past) Colors.muted else Colors.onTile, INSET)
         }
         is RibbonPiece.NoBed -> {
             val tint = if (past) Colors.muted else if (piece.unclear) Colors.soon else Colors.gap
             val state = if (piece.unclear) "unclear" else "no bed"
             Dashed(frame, tint) {
-                if (opensHere(piece.nights)) Fitting(listOf("${bar.label}, $state", state, "bed"), width, Type.tinyStrong, tint, INSET)
+                if (named) Fitting(listOf("${bar.label}, $state", state, "bed"), width, Type.tinyStrong, tint, INSET)
             }
         }
     }

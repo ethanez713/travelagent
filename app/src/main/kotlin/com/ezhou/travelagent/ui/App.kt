@@ -167,7 +167,7 @@ private fun TabBar(selected: Tab, waiting: Int, onSelect: (Tab) -> Unit) {
             Column(
                 Modifier.weight(1f).selectable(on, role = Role.Tab) { onSelect(tab) }
                     .semantics(mergeDescendants = true) {
-                        if (badge != null) contentDescription = "$badge waiting for an answer"
+                        if (badge != null) contentDescription = "${tab.label}, $badge waiting for an answer"
                     }
                     .heightIn(min = 52.dp).padding(vertical = 6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,

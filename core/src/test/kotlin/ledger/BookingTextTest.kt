@@ -42,4 +42,16 @@ class BookingTextTest {
         val open = iberia().days().flatMap { it.rows }.filterIsInstance<DayRow.NoBed>().single()
         assertEquals("Ribeira Rooms out, flight Sun 11:15", open.between(chicagoCities))
     }
+
+    @Test
+    fun `a stay with no check-out does not say it ended`() {
+        val view = tripView(
+            Trip("Open"),
+            flight(departure = "2026-11-05T08:00", from = "ORD", to = "PDX"),
+            hotel("Fern", "Portland", "2026-11-05", "2026-11-06").copy(end = null),
+            flight(number = "2", departure = "2026-11-08T08:00", from = "PDX", to = "ORD"),
+        )
+        val open = view.days().flatMap { it.rows }.filterIsInstance<DayRow.NoBed>().single()
+        assertEquals("2 nights, 6 to 7 Nov, Fern has no check-out, flight Sun 08:00", open.between(chicagoCities))
+    }
 }

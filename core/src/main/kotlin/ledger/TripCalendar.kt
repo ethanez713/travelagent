@@ -4,8 +4,17 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
 
-/** One stretch of a span that reads as one thing. A null [piece] is the whole trip under its title. */
-data class CalendarBar(val firstColumn: Int, val lastColumn: Int, val piece: RibbonPiece?, val label: String)
+/**
+ * One stretch of a span that reads as one thing. A null [piece] is the whole trip under its title.
+ * [opens] is false where it runs on from the day before.
+ */
+data class CalendarBar(
+    val firstColumn: Int,
+    val lastColumn: Int,
+    val piece: RibbonPiece?,
+    val label: String,
+    val opens: Boolean = true,
+)
 
 /** One trip's stretch within one week row; [startsHere] and [endsHere] say whether it runs on. */
 data class CalendarSpan(
@@ -94,7 +103,10 @@ object TripCalendar {
             val column = days.indexOf(day)
             val last = bars.lastOrNull()
             if (last != null && last.piece === piece) bars[bars.lastIndex] = last.copy(lastColumn = column)
-            else bars += CalendarBar(column, column, piece, label(view, piece))
+            else {
+                val opens = day == placed.start || pieceOn(placed, day.minusDays(1)) !== piece
+                bars += CalendarBar(column, column, piece, label(view, piece), opens)
+            }
         }
         return bars
     }

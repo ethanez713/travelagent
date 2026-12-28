@@ -122,13 +122,23 @@ fun Card(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> U
 
 /** The label over a list, with a count or a fact at its right. */
 @Composable
-fun Section(text: String, trailing: String? = null, modifier: Modifier = Modifier, side: Dp = Space.side) {
+fun Section(
+    text: String,
+    trailing: String? = null,
+    modifier: Modifier = Modifier,
+    side: Dp = Space.side,
+    action: (@Composable () -> Unit)? = null,
+) {
+    // An action brings its own height and side padding.
+    val padding = if (action == null) PaddingValues(start = side, end = side, top = 10.dp, bottom = 5.dp) else PaddingValues(start = side)
     Row(
-        modifier.fillMaxWidth().padding(start = side, end = side, top = 12.dp, bottom = 5.dp),
+        modifier.fillMaxWidth().padding(padding),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Line(text, Type.section, Colors.muted, Modifier.weight(1f).semantics { heading() })
         if (trailing != null) Meta(trailing)
+        if (action != null) action()
     }
 }
 
@@ -149,10 +159,11 @@ fun TopBar(
         if (onBack != null) IconAction(R.drawable.ic_arrow_left, "Back", tint = color, onClick = onBack)
         Box(
             Modifier.weight(1f).heightIn(min = Space.touch)
-                .then(if (onTitle == null) Modifier else Modifier.clickable(onClickLabel = titleAction, onClick = onTitle)),
+                .then(if (onTitle == null) Modifier else Modifier.clickable(onClickLabel = titleAction, onClick = onTitle))
+                .padding(vertical = 5.dp),
             contentAlignment = Alignment.CenterStart,
         ) {
-            Line(title, if (onBack == null) Type.screen else Type.page, color, Modifier.semantics { heading() })
+            Line(title, if (onBack == null) Type.screen else Type.page, color, Modifier.semantics { heading() }, maxLines = 2)
         }
         actions()
     }
@@ -225,6 +236,7 @@ fun ListRow(
     side: Dp = Space.side,
     rule: Boolean = true,
     metaLines: Int = 1,
+    titleLines: Int = 1,
     onClick: (() -> Unit)? = null,
     trailing: (@Composable RowScope.() -> Unit)? = null,
 ) {
@@ -238,7 +250,7 @@ fun ListRow(
     ) {
         if (icon != null) Glyph(icon, iconTint)
         Column(Modifier.weight(1f)) {
-            Line(title, Type.row, titleColor)
+            Line(title, Type.row, titleColor, maxLines = titleLines)
             if (meta != null) Meta(meta, maxLines = metaLines)
         }
         if (trailing != null) trailing()
@@ -468,7 +480,7 @@ fun Sheet(
         },
     ) {
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(start = Space.side, end = 8.dp),
+            Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(start = Space.side, end = 8.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {

@@ -106,6 +106,20 @@ class TripCalendarTest {
     }
 
     @Test
+    fun `a stay opens where it is first drawn, under its flight or not, and not again next week`() {
+        val long = tripView(
+            Trip("Long"),
+            flight(departure = "2026-11-05T08:00", from = "ORD", to = "PDX"),
+            hotel("Fern", "Portland", "2026-11-05", "2026-11-11"),
+            flight(number = "2", departure = "2026-11-11T08:00", from = "PDX", to = "ORD"),
+        )
+        assertEquals(
+            listOf("3-3 flight" to true, "4-6 Portland" to true, "0-1 Portland" to false, "2-2 flight" to true),
+            barsIn(long).map { it.text() to it.opens },
+        )
+    }
+
+    @Test
     fun `a trip with no day between keeps its first day for the night`() {
         val overnight = tripView(
             Trip("Overnight"),

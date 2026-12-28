@@ -83,7 +83,10 @@ private fun Reservation.confirmation(): String? = parsed.confirmation?.trim()?.t
 /** What the nights without a bed sit between: `Ribeira Rooms out 11:00, flight Sun 11:15`. */
 fun DayRow.NoBed.between(cities: Cities): String = listOfNotNull(
     if (nights.size > 1) nightsText(nights) else null,
-    before?.let { "${it.name(cities)} out ${it.effective().end?.clock.orEmpty()}".trim() },
+    before?.let { stay ->
+        val end = stay.effective().end
+        if (end == null) "${stay.name(cities)} has no check-out" else "${stay.name(cities)} out ${end.clock.orEmpty()}".trim()
+    },
     after?.effective()?.let { leg ->
         listOfNotNull(leg.type.wire, leg.start?.date?.weekday(), leg.start?.clock).joinToString(" ")
     },

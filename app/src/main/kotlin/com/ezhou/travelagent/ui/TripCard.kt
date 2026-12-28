@@ -177,7 +177,7 @@ fun SuggestedCard(view: TripView, onOpen: () -> Unit, onKeep: () -> Unit, onRena
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Line(view.title, Type.card, modifier = Modifier.weight(1f))
-                Meta(view.spanText(Today))
+                Meta("${view.spanText(Today)}, ${bookings(view.members.size)}")
             }
             RibbonBar(view.ribbon, RibbonKind.CARD, words = { it.cardWords(cities) })
             ChecklistChips(view, onItem = null)
@@ -189,7 +189,7 @@ fun SuggestedCard(view: TripView, onOpen: () -> Unit, onKeep: () -> Unit, onRena
 @Composable
 fun SuggestionButtons(view: TripView, onKeep: () -> Unit, onRename: () -> Unit, onNotATrip: () -> Unit) {
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        AppButton("Keep trip, ${bookings(view.members.size)}", Modifier.weight(1.75f), ButtonKind.PRIMARY, onClick = onKeep)
+        AppButton("Keep trip", Modifier.weight(1f), ButtonKind.PRIMARY, onClick = onKeep)
         AppButton("Rename", Modifier.weight(1f), onClick = onRename)
         AppButton("Not a trip", Modifier.weight(1f), onClick = onNotATrip)
     }

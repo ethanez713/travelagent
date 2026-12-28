@@ -112,13 +112,15 @@ private fun Piece(piece: RibbonPiece, kind: RibbonKind, words: List<String>, ton
 private fun Tile(modifier: Modifier, content: @Composable () -> Unit) =
     Box(modifier.clip(SHAPE), contentAlignment = Alignment.Center) { content() }
 
-/** The longest of [words] that fits whole; failing all, the last, cut short. */
+/** The longest of [words] that fits whole; failing all, the shortest, cut short. */
 @Composable
 fun Fitting(words: List<String>, width: Dp, style: TextStyle, color: Color, inset: Dp = 6.dp) {
     val measurer = rememberTextMeasurer()
-    val room = with(LocalDensity.current) { (width - inset * 2).toPx() }
-    val chosen = words.firstOrNull { measurer.measure(it, style, maxLines = 1).size.width <= room } ?: words.lastOrNull() ?: return
-    Text(chosen, Modifier.padding(horizontal = inset.coerceAtMost(width / 6)), color, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    val side = inset.coerceAtMost(width / 12)
+    val room = with(LocalDensity.current) { (width - side * 2).toPx() }
+    val chosen = words.firstOrNull { measurer.measure(it, style, maxLines = 1).size.width <= room }
+        ?: words.minByOrNull { it.length } ?: return
+    Text(chosen, Modifier.padding(horizontal = side), color, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
 /** Rides keep their tile while there is room, and nights share the rest by how many they are. */
@@ -163,5 +165,5 @@ private fun RibbonPiece.spoken(): String = when (this) {
 }
 
 private val GAP = 2.dp
-private const val STAY_TO_TILE = 1.15f
+private const val STAY_TO_TILE = 1.7f
 private val SHAPE = RoundedCornerShape(Radius.bar)

@@ -93,7 +93,7 @@ fun ItemSheet(view: TripView, result: ItemResult, dashboard: Dashboard, phone: P
         val partial = previous?.takeIf { it.covers.isNotEmpty() || !result.isOpen }
         if (!view.suggested && partial != null) {
             Section("Marked by you")
-            ListRow(settledLine(item, partial), icon = R.drawable.ic_circle_check, iconTint = Colors.muted) {
+            ListRow(settledLine(item, partial), icon = R.drawable.ic_circle_check, iconTint = Colors.muted, titleLines = 3) {
                 AppButton("Undo") {
                     act.mark(tripId, item, null)
                     nav.close()

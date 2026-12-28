@@ -286,7 +286,7 @@ private fun BookingDayRow(row: DayRow.Booking, view: TripView, act: Act, nav: Na
         Column(Modifier.weight(1f)) {
             Line(text.title, Type.rowSmall)
             val detail = listOf(text.detail, if (outside) "outside trip dates" else "").filter { it.isNotEmpty() }.joinToString(", ")
-            if (detail.isNotEmpty()) Meta(detail)
+            if (detail.isNotEmpty()) Meta(detail, maxLines = 2)
         }
         if (row.pending) {
             TextAction("Add", "Add ${text.title}") { act.addTo(view.trip, view.title, listOf(booking.reservationId)) }
@@ -333,8 +333,7 @@ private fun SetAsideRow(booking: Reservation, onClick: () -> Unit) {
 
 private fun androidx.compose.foundation.lazy.LazyListScope.toDo(view: TripView, act: Act, nav: Nav) {
     item {
-        Row(Modifier.ruleAbove(), verticalAlignment = Alignment.CenterVertically) {
-            Section("To do", modifier = Modifier.weight(1f))
+        Section("To do", modifier = Modifier.ruleAbove(), action = {
             Row(
                 Modifier.clickable(role = Role.Button) { nav.open(AppSheet.AddItem(view.key)) }.heightIn(min = Space.touch)
                     .padding(horizontal = Space.side),
@@ -344,7 +343,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.toDo(view: TripView, 
                 Glyph(R.drawable.ic_plus, Colors.link, 14.dp)
                 Line("Add item", Type.button, Colors.link)
             }
-        }
+        })
     }
     items(view.checklist.items.filter { it.item == null }, key = { it.id }) { item -> ToDoRow(view, item, act) }
 }

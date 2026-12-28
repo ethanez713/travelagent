@@ -3,6 +3,7 @@ package com.ezhou.travelagent.ui
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -96,13 +97,17 @@ internal val DarkPalette = Palette(
     leg = Color(0xFF2C4258),
 )
 
+/**
+ * Compose loads every font through one Paint, which ignores a variation equal to its last and so leaves
+ * the second of two families asked for the same weight at its file's default. [nudge] keeps them apart.
+ */
 @OptIn(ExperimentalTextApi::class)
-private fun variable(resource: Int, weight: FontWeight) =
-    Font(resource, weight, variationSettings = FontVariation.Settings(FontVariation.weight(weight.weight)))
+private fun variable(resource: Int, weight: FontWeight, nudge: Int = 0) =
+    Font(resource, weight, variationSettings = FontVariation.Settings(FontVariation.weight(weight.weight + nudge)))
 
 private val Outfit = FontFamily(
-    variable(R.font.outfit, FontWeight.SemiBold),
-    variable(R.font.outfit, FontWeight.Bold),
+    variable(R.font.outfit, FontWeight.SemiBold, nudge = 1),
+    variable(R.font.outfit, FontWeight.Bold, nudge = 1),
 )
 private val Hanken = FontFamily(
     variable(R.font.hanken_grotesk, FontWeight.Normal),
@@ -116,6 +121,17 @@ private fun title(size: Int, line: Int, weight: FontWeight = FontWeight.Bold) =
 
 private fun text(size: Int, line: Int, weight: FontWeight = FontWeight.Normal) =
     TextStyle(fontFamily = Hanken, fontWeight = weight, fontSize = size.sp, lineHeight = line.sp, fontFeatureSettings = "tnum")
+
+/** For the parts Material draws itself: the date and time pickers. */
+private val MaterialType = Typography().run {
+    copy(
+        displayLarge = displayLarge.copy(fontFamily = Hanken),
+        bodyLarge = bodyLarge.copy(fontFamily = Hanken),
+        labelLarge = labelLarge.copy(fontFamily = Hanken),
+        titleSmall = titleSmall.copy(fontFamily = Hanken),
+        bodySmall = bodySmall.copy(fontFamily = Hanken),
+    )
+}
 
 /** Titles are Outfit, everything else Hanken Grotesk, both with figures of one width. */
 object Type {
@@ -175,7 +191,7 @@ fun AppTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> U
         scrim = palette.scrim,
     )
     CompositionLocalProvider(LocalPalette provides palette) {
-        MaterialTheme(colorScheme = scheme) {
+        MaterialTheme(colorScheme = scheme, typography = MaterialType) {
             CompositionLocalProvider(LocalTextStyle provides Type.body.copy(color = palette.text), content = content)
         }
     }

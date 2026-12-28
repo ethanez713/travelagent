@@ -32,13 +32,13 @@ import com.ezhou.travelagent.ScanState
 import java.time.LocalDate
 import ledger.Actions
 import ledger.Holiday
+import ledger.HolidayDate
 import ledger.HolidayDrafts
 import ledger.Ledger
 import ledger.PlaceAlias
 import ledger.PlaceDirectory
 import ledger.Region
 import ledger.ScanNews
-import ledger.bookings
 import ledger.dayText
 import ledger.describe
 
@@ -82,7 +82,8 @@ fun SettingsScreen(ledger: Ledger, phone: Phone, act: Act, nav: Nav) {
             Group("Hidden", hidden.values.sum().toString()) {
                 HiddenList.entries.forEachIndexed { index, list ->
                     val count = hidden.getValue(list)
-                    GroupRow(list.label, if (list == HiddenList.NOT_MINE) bookings(count) else count.toString(), index > 0, { nav.hidden(list) }) {
+                    GroupRow(list.label, null, index > 0, { nav.hidden(list) }) {
+                        Meta(count.toString())
                         Chevron()
                     }
                 }
@@ -252,7 +253,11 @@ private fun AliasSheet(existing: PlaceAlias?, onSave: (PlaceAlias) -> Unit, onRe
 }
 
 private fun Holiday.detail(today: LocalDate): String =
-    listOfNotNull(HolidayDrafts.next(this, today)?.date?.dayText(today), date.describe()).joinToString(", ")
+    listOfNotNull(
+        HolidayDrafts.next(this, today)?.date?.dayText(today),
+        // A fixed date says its own rule.
+        date.takeIf { it !is HolidayDate.Fixed }?.describe(),
+    ).joinToString(", ")
 
 private const val NEW = -1
 
