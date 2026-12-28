@@ -54,6 +54,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ezhou.travelagent.R
@@ -339,6 +341,32 @@ fun Toggle(checked: Boolean, label: String, onChange: (Boolean) -> Unit) {
     }
 }
 
+/** Buttons side by side, the first taking the spare width. When their words do not all fit, it gets a line of its own. */
+@Composable
+fun ButtonRow(modifier: Modifier = Modifier, buttons: @Composable () -> Unit) {
+    Layout(buttons, modifier.fillMaxWidth()) { measurables, constraints ->
+        val gap = 6.dp.roundToPx()
+        val width = constraints.maxWidth
+        val natural = measurables.map { it.maxIntrinsicWidth(Constraints.Infinity) }
+        val rest = natural.drop(1).sum() + gap * (natural.size - 1)
+        val stacked = natural.first() + rest > width
+        val others = measurables.drop(1).mapIndexed { index, button ->
+            val share = if (stacked) (width - gap * (natural.size - 2)) / (natural.size - 1) else natural[index + 1]
+            button.measure(Constraints.fixedWidth(share))
+        }
+        val first = measurables.first().measure(Constraints.fixedWidth(if (stacked) width else width - rest))
+        val second = if (stacked) first.height else 0
+        layout(width, second + maxOf(if (stacked) 0 else first.height, others.maxOfOrNull { it.height } ?: 0)) {
+            first.placeRelative(0, 0)
+            var x = if (stacked) 0 else first.width + gap
+            others.forEach {
+                it.placeRelative(x, second)
+                x += it.width + gap
+            }
+        }
+    }
+}
+
 @Composable
 fun Segmented(options: List<String>, selected: Int, modifier: Modifier = Modifier, onSelect: (Int) -> Unit) {
     Row(
@@ -348,12 +376,12 @@ fun Segmented(options: List<String>, selected: Int, modifier: Modifier = Modifie
         options.forEachIndexed { index, option ->
             val on = index == selected
             Box(
-                Modifier.weight(1f).heightIn(min = Space.touch).padding(3.dp)
+                Modifier.weight(option.length + 4f).heightIn(min = Space.touch).padding(3.dp)
                     .clip(RoundedCornerShape(6.dp))
                     .background(if (on) Colors.primary else Color.Transparent)
                     .clickable(role = Role.RadioButton) { onSelect(index) }
                     .semantics { this.selected = on }
-                    .padding(horizontal = 4.dp),
+                    .padding(horizontal = 2.dp),
                 contentAlignment = Alignment.Center,
             ) { Line(option, Type.button, if (on) Colors.onPrimary else Colors.text) }
         }

@@ -42,7 +42,7 @@ fun OpenSheet(sheet: AppSheet, dashboard: Dashboard, ledger: Ledger, phone: Phon
                 act.keep(view, name.takeUnless { it == view.title }, nav)
             }
         }
-        is AppSheet.EditTrip -> onTrip(sheet.trip) { TripFormSheet(it.trip, it.title, act, onDismiss = nav.close) }
+        is AppSheet.EditTrip -> onTrip(sheet.trip) { TripFormSheet(it.trip, it.title, act, booked = it, onDismiss = nav.close) }
         is AppSheet.Plan -> onTrip(sheet.trip) { view ->
             if (view.draft) TripFormSheet(view.trip, view.title, act, draft = true, onDismiss = nav.close) else Close(nav.close)
         }
@@ -102,9 +102,16 @@ private fun TripMenuSheet(view: TripView, act: Act, nav: Nav) {
     }
 }
 
-/** Creates a trip, edits a stored one, or plans a [draft]. */
+/** Creates a trip, edits a stored one, or plans a [draft]. [booked] shows when its bookings put it, with no dates given. */
 @Composable
-private fun TripFormSheet(existing: Trip?, shownTitle: String?, act: Act, draft: Boolean = false, onDismiss: () -> Unit) {
+private fun TripFormSheet(
+    existing: Trip?,
+    shownTitle: String?,
+    act: Act,
+    draft: Boolean = false,
+    booked: TripView? = null,
+    onDismiss: () -> Unit,
+) {
     var name by remember { mutableStateOf(shownTitle.orEmpty()) }
     var from by remember { mutableStateOf(existing?.plannedStart) }
     var to by remember { mutableStateOf(existing?.plannedEnd) }
@@ -142,13 +149,13 @@ private fun TripFormSheet(existing: Trip?, shownTitle: String?, act: Act, draft:
     ) {
         Field("Name", name, { name = it }, placeholder = "Lakes in October", capitals = KeyboardCapitalization.Words)
         PickField(
-            "Dates", rangeText(from, to, Today), placeholder = "Choose dates",
+            "Dates", rangeText(from, to, Today), placeholder = if (booked?.start == null) "Choose dates" else "${booked.spanText(Today)}, by its bookings",
             onClear = { from = null; to = null },
         ) { picking = true }
         Field("Destination", destination, { destination = it }, placeholder = "optional", capitals = KeyboardCapitalization.Words)
     }
     if (picking) {
-        DateRangeSheet(from, to, onDismiss = { picking = false }) { start, end ->
+        DateRangeSheet(from, to, onDismiss = { picking = false }, near = booked?.start) { start, end ->
             from = start
             to = end
         }

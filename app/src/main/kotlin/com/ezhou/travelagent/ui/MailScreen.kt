@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -86,7 +85,13 @@ fun MailScreen(dashboard: Dashboard, lastScan: ScanNews?, phone: Phone, act: Act
                 items(labelled, key = { it.messageKey }) { mail -> LabelledCard(mail, phone, act, nav) }
             }
             if (asking.isEmpty() && labelled.isEmpty()) item {
-                ListRow("Nothing to sort", meta = lastScanText(lastScan, today), icon = R.drawable.ic_circle_check, iconTint = Colors.ok, minHeight = 48.dp)
+                if (lastScan != null) {
+                    ListRow("Nothing to sort", meta = lastScanText(lastScan, today), icon = R.drawable.ic_circle_check, iconTint = Colors.ok, minHeight = 48.dp)
+                } else {
+                    ListRow("No mail read yet", icon = R.drawable.ic_mail, iconTint = Colors.muted, minHeight = 48.dp) {
+                        if (phone.account is Account.None) AppButton("Connect", kind = ButtonKind.PRIMARY, onClick = phone.onConnect)
+                    }
+                }
             }
             if (senders.isNotEmpty()) {
                 val from = if (senders.size == 1) "1 sender" else "${senders.size} senders"
@@ -109,7 +114,7 @@ fun MailScreen(dashboard: Dashboard, lastScan: ScanNews?, phone: Phone, act: Act
 }
 
 @Composable
-private fun AskBlock(icon: Int, title: String, detail: String, fit: String?, onClick: (() -> Unit)?, buttons: @Composable RowScope.() -> Unit) {
+private fun AskBlock(icon: Int, title: String, detail: String, fit: String?, onClick: (() -> Unit)?, buttons: @Composable () -> Unit) {
     Column(Modifier.fillMaxWidth().ruleAbove().then(if (onClick == null) Modifier else Modifier.clickable(onClick = onClick)).padding(top = 7.dp, bottom = 5.dp)) {
         Row(Modifier.padding(horizontal = Space.side), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Glyph(icon)
@@ -119,7 +124,7 @@ private fun AskBlock(icon: Int, title: String, detail: String, fit: String?, onC
                 if (fit != null) Line(fit, Type.metaStrong, Colors.link)
             }
         }
-        Row(Modifier.padding(horizontal = Space.side).padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) { buttons() }
+        ButtonRow(Modifier.padding(horizontal = Space.side).padding(top = 2.dp), buttons)
     }
 }
 
@@ -139,11 +144,11 @@ private fun FileCard(entry: InboxItem.File, dashboard: Dashboard, act: Act, nav:
     AskBlock(typeIcon(shown.type), name, detail, trip?.fitText(booking, cities), onClick = { nav.booking(id) }) {
         val proposed = entry.proposed
         if (proposed == null) {
-            AppButton("Choose trip", Modifier.weight(1f), ButtonKind.PRIMARY) { nav.open(AppSheet.ChooseTrip(id)) }
+            AppButton("Choose trip", kind = ButtonKind.PRIMARY) { nav.open(AppSheet.ChooseTrip(id)) }
         } else {
             val title = trip?.title ?: proposed.displayName
             val incomplete = shown.start == null || shown.isTimeless()
-            AppButton(if (incomplete) "Add and edit" else "Add to $title", Modifier.weight(1f), ButtonKind.PRIMARY) {
+            AppButton(if (incomplete) "Add and edit" else "Add to $title", kind = ButtonKind.PRIMARY) {
                 act.addTo(proposed, title, listOf(id))
                 if (incomplete) nav.booking(id)
             }
@@ -201,9 +206,9 @@ private fun LabelledCard(mail: UnreadMail, phone: Phone, act: Act, nav: Nav) {
         listOfNotNull("Received ${mail.receivedAt.receivedText(Today)}", mail.senderDomain).joinToString(", "),
         fit = null, onClick = null,
     ) {
-        AppButton("Enter details", Modifier.weight(1f), ButtonKind.PRIMARY) { nav.open(AppSheet.AddBooking(mail = mail.messageKey)) }
-        AppButton("Open mail", Modifier.weight(1f)) { phone.openLink(mail.link) }
-        AppButton("Not a booking", Modifier.weight(1f)) { act.dismissMail(mail.messageKey) }
+        AppButton("Enter details", kind = ButtonKind.PRIMARY) { nav.open(AppSheet.AddBooking(mail = mail.messageKey)) }
+        AppButton("Open mail") { phone.openLink(mail.link) }
+        AppButton("Not a booking") { act.dismissMail(mail.messageKey) }
     }
 }
 
@@ -214,6 +219,8 @@ private fun SenderRow(sender: String, mails: List<UnreadMail>, open: Boolean, ac
         sender.ifEmpty { "Unknown sender" },
         Modifier.semantics { stateDescription = if (open) "expanded" else "collapsed" }.heightIn(min = 42.dp),
         meta = "${mails(mails.size)}, newest $newest",
+        metaLines = 2,
+        titleLines = 2,
         icon = R.drawable.ic_mail,
         iconTint = Colors.muted,
         onClick = onToggle,

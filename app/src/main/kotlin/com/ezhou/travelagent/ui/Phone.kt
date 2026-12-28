@@ -29,4 +29,6 @@ class Phone(
     val openLink: (String) -> Unit,
     val export: Export,
     val onExport: () -> Unit,
-)
+) {
+    val canScan: Boolean get() = account is Account.Connected && !scan.isRunning
+}

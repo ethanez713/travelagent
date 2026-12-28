@@ -115,7 +115,7 @@ fun TripsScreen(dashboard: Dashboard, homeUnset: Boolean, lastScan: ScanNews?, p
 
 @Composable
 fun ScanAction(phone: Phone) {
-    IconAction(R.drawable.ic_refresh_cw, "Scan Gmail", enabled = !phone.scan.isRunning, onClick = phone.onScan)
+    IconAction(R.drawable.ic_refresh_cw, "Scan Gmail", enabled = phone.canScan, onClick = phone.onScan)
 }
 
 @Composable

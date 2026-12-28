@@ -153,7 +153,7 @@ fun DraftRow(view: TripView, onOpen: () -> Unit, onSkip: () -> Unit, onPlan: () 
     ) {
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                Line(view.title, Type.cardSmall, modifier = Modifier.weight(1f, fill = false))
+                Line(view.title, Type.cardSmall, modifier = Modifier.weight(1f, fill = false), maxLines = 2)
                 Tag("draft")
             }
             val from = view.start

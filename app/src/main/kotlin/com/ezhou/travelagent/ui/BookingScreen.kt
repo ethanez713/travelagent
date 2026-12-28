@@ -187,6 +187,7 @@ private fun MailRow(reservation: Reservation, phone: Phone) {
             else -> "Read from mail, check it"
         },
         meta = reservation.sourceText(Today),
+        metaLines = 2,
         icon = if (origin == null) R.drawable.ic_pencil else R.drawable.ic_mail,
         iconTint = Colors.muted,
         minHeight = 48.dp,

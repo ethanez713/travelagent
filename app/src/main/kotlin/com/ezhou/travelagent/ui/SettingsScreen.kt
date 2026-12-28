@@ -134,7 +134,7 @@ private fun GmailRows(phone: Phone, lastScan: ScanNews?) {
         if (account is Account.Connected) account.email else "Gmail not connected",
         meta = scanStatus(phone.scan, lastScan, today),
         side = 12.dp, rule = false, metaLines = 3,
-    ) { AppButton("Scan now", kind = ButtonKind.PRIMARY, enabled = connected && !phone.scan.isRunning, onClick = phone.onScan) }
+    ) { AppButton("Scan now", kind = ButtonKind.PRIMARY, enabled = phone.canScan, onClick = phone.onScan) }
     val access = when (account) {
         Account.Loading -> "checking"
         is Account.None -> account.problem ?: "not granted"

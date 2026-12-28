@@ -150,6 +150,8 @@ private fun InYourMail(fixes: Fixes, view: TripView, phone: Phone, act: Act, nav
         ListRow(
             "${booking.name(cities)}, ${booking.whenText(today)}",
             meta = booking.sourceText(today) ?: "entered by hand",
+            titleLines = 2,
+            metaLines = 2,
             icon = typeIcon(booking.effective().type),
             minHeight = 48.dp,
             onClick = { nav.close(); nav.booking(booking.reservationId) },
@@ -164,6 +166,8 @@ private fun InYourMail(fixes: Fixes, view: TripView, phone: Phone, act: Act, nav
         ListRow(
             mail.subject,
             meta = listOfNotNull(mail.senderDomain, mail.receivedAt.receivedText(today), "not read").joinToString(", "),
+            titleLines = 2,
+            metaLines = 2,
             icon = R.drawable.ic_mail,
             minHeight = 48.dp,
             onClick = { nav.open(AppSheet.Mail(mail.messageKey)) },
