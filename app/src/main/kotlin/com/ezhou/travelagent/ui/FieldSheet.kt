@@ -51,7 +51,7 @@ fun FieldSheet(
                 // The start can still be saved: moving a whole booking later has to begin with one of the two.
                 problem = { picked ->
                     val reversed = if (starting) endsBeforeStart(shown.type, picked, shown.end) else endsBeforeStart(shown.type, shown.start, picked)
-                    if (reversed) DateProblem("ends before it starts", blocks = !starting) else null
+                    if (reversed) DateProblem("Ends before it starts", blocks = !starting) else null
                 },
                 onDismiss = onDismiss,
             ) { onSave(it.render()) }

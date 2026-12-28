@@ -149,14 +149,14 @@ fun DateTimeSheet(
     Sheet(
         title,
         onDismiss,
-        subtitle = picked?.text(Today)?.let { if (wrong == null) it else "$it, ${wrong.text}" } ?: "no date",
+        subtitle = picked?.text(Today) ?: "no date",
         padded = false,
         footer = {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
                 Segmented(listOf("No time", "Time"), if (withTime) 1 else 0, Modifier.weight(1f).padding(top = if (withTime) 10.dp else 0.dp)) { withTime = it == 1 }
                 if (withTime) TimeInput(timeState, Modifier.height(TIME_HEIGHT), timeInputColors())
             }
-            if (wrong != null) Meta(wrong.text.replaceFirstChar { it.uppercase() }, color = Colors.gap)
+            if (wrong != null) Meta(wrong.text, color = Colors.gap)
             SheetButtons("Done", picked != null && wrong?.blocks != true, onDismiss) {
                 picked?.let(onPick)
                 onDismiss()
