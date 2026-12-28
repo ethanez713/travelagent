@@ -56,6 +56,7 @@ private fun ComponentActivity.Shell(service: AuthorizationService, store: TokenS
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val notices = remember { SnackbarHostState() }
+    val mail = remember { ConfirmationMail(context.applicationContext) }
     var opening by remember { mutableStateOf<Opening>(Opening.Reading) }
     var account by remember { mutableStateOf<Account>(Account.Loading) }
     var export by remember { mutableStateOf<Export>(Export.Idle) }
@@ -132,6 +133,7 @@ private fun ComponentActivity.Shell(service: AuthorizationService, store: TokenS
         onConnect = ::connect,
         onRetryAccount = { scope.launch { restore() } },
         openLink = { link -> if (!openLink(context, link)) scope.launch { notices.say("No app to open it with") } },
+        readMail = mail::read,
         export = export,
         onExport = { (opening as? Opening.Ready)?.let { exportTo(it.repository) } },
     )

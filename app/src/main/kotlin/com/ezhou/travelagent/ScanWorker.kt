@@ -14,9 +14,6 @@ import google.GmailApiSource
 import google.GoogleApis
 import kotlinx.coroutines.CancellationException
 import java.io.File
-import java.net.ConnectException
-import java.net.SocketTimeoutException
-import java.net.UnknownHostException
 import java.time.LocalDate
 import ledger.Absorb
 import ledger.CandidateQuery
@@ -80,11 +77,6 @@ class ScanWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
 
     private fun failed(why: ScanState.Reason, message: String) =
         Result.failure(workDataOf(KEY_REASON to why.name, KEY_ERROR to message))
-
-    private val Throwable.isLostNetwork: Boolean
-        get() = generateSequence(this) { it.cause }.take(5).any {
-            it is UnknownHostException || it is ConnectException || it is SocketTimeoutException
-        }
 
     companion object {
         const val NAME = "scan"

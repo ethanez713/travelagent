@@ -1,6 +1,8 @@
 package com.ezhou.travelagent.ui
 
+import com.ezhou.travelagent.MailReading
 import com.ezhou.travelagent.ScanState
+import ledger.MessageOrigin
 
 /** Whose Gmail is read. */
 sealed interface Account {
@@ -27,6 +29,7 @@ class Phone(
     val onConnect: () -> Unit,
     val onRetryAccount: () -> Unit,
     val openLink: (String) -> Unit,
+    val readMail: suspend (MessageOrigin) -> MailReading,
     val export: Export,
     val onExport: () -> Unit,
 ) {

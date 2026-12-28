@@ -1,5 +1,6 @@
 package scan
 
+import java.nio.file.Files
 import java.nio.file.Path
 
 /**
@@ -16,11 +17,15 @@ class RawCorpus(private val directory: Path) {
         private set
 
     fun save(account: String, messageId: String, raw: ByteArray) {
-        val folder = folderFor(directory, account)
-        PrivateFiles.directory(folder)
-        PrivateFiles.write(folder.resolve("$messageId.eml"), raw)
+        PrivateFiles.directory(folderFor(directory, account))
+        PrivateFiles.write(fileFor(account, messageId), raw)
         written++
     }
+
+    fun load(account: String, messageId: String): ByteArray? =
+        fileFor(account, messageId).takeIf(Files::isRegularFile)?.let(Files::readAllBytes)
+
+    private fun fileFor(account: String, messageId: String): Path = folderFor(directory, account).resolve("$messageId.eml")
 
     companion object {
         /** An address is a filename here, so it loses everything a filename cannot carry. */

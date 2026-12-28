@@ -10,8 +10,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -19,54 +23,45 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.ezhou.travelagent.R
 import java.time.LocalDate
 import ledger.Actions
 import ledger.BookingStatus
+import ledger.ChecklistItem
 import ledger.Dashboard
 import ledger.EditableField
 import ledger.Filing
 import ledger.Ledger
-import ledger.ParseConfidence
 import ledger.Reservation
-import ledger.ReservationType
 import ledger.RibbonPiece
 import ledger.TripView
-import ledger.endsBeforeStart
+import ledger.itemOf
 import ledger.name
+import ledger.text
+import ledger.nightCount
 import ledger.spanText
-import ledger.textWithZone
 
+/** What the app read, then the mail it read it from. Nothing here is typed: a wrong reading is corrected from the menu. */
 @Composable
 fun BookingScreen(reservation: Reservation, ledger: Ledger, dashboard: Dashboard, phone: Phone, act: Act, nav: Nav) {
-    val today = Today
     val cities = PlaceNames
     val id = reservation.reservationId
     val name = reservation.name(cities)
-    val shown = reservation.effective()
     val trips = dashboard.upcoming + dashboard.past
     val trip = trips.firstOrNull { it.trip.id == reservation.tripId && reservation.filing == Filing.FILED }
     val replacement = reservation.supersededBy?.let { by -> ledger.reservations.firstOrNull { it.reservationId == by } }
-    var editing by remember { mutableStateOf<EditableField?>(null) }
+    val origin = reservation.origin
+    var correcting by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize()) {
-        TopBar(name, nav.back) {
-            Line(
-                if (reservation.supersededBy != null) "Replaced" else shown.bookingStatus.label,
-                Type.button,
-                when {
-                    reservation.supersededBy != null -> Colors.muted
-                    shown.bookingStatus == BookingStatus.CONFIRMED -> Colors.ok
-                    shown.bookingStatus == BookingStatus.CANCELLED -> Colors.gap
-                    else -> Colors.soon
-                },
-                Modifier.padding(end = 10.dp),
-            )
+        TopBar(reservation.text(cities).title, nav.back) {
+            Status(reservation)
+            BookingMenu(reservation, trip, act, nav, name, onCorrect = { correcting = true }, onMail = { phone.openLink(it) })
         }
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
-            if (trip != null) SurroundingRibbon(trip, reservation, today)
+            if (trip != null) SurroundingRibbon(trip, reservation, Today)
             if (replacement != null) {
                 ListRow(
                     "Replaced by ${replacement.name(cities)}",
@@ -81,38 +76,84 @@ fun BookingScreen(reservation: Reservation, ledger: Ledger, dashboard: Dashboard
                     }
                 }
             }
-            EditableField.entries.filter { it.isShownFor(shown) }.forEach { field ->
-                FieldRow(
-                    field.label(shown.type),
-                    shown.valueOf(field, today),
-                    edited = field in reservation.edits,
-                ) { editing = field }
-            }
-            if (shown.parsed.travelers.isNotEmpty()) {
-                FieldRow(if (shown.type == ReservationType.LODGING) "Guests" else "Travelers", shown.parsed.travelers.joinToString(", "))
-            }
-            if (reservation.filing.isSortable) TripRow(trip, act, nav, id)
-            MailRow(reservation, phone)
-            if (reservation.origin != null && reservation.edits.isNotEmpty()) EditedByYou(reservation, act)
+            FactBlock(reservation) { correcting = true }
+            if (reservation.filing.isSortable) TripRow(reservation, trip, nav)
+            if (origin != null) MailSection(origin, phone)
         }
-        if (reservation.filing.isSortable || reservation.edits.isNotEmpty()) {
-            Row(
-                Modifier.ruleAbove().padding(horizontal = Space.side, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                if (reservation.edits.isNotEmpty()) {
-                    AppButton("Reset edits", Modifier.weight(1f), height = 40.dp) { act.resetEdits(id) }
-                }
-                if (reservation.filing.isSortable) {
-                    AppButton("Not mine", Modifier.weight(1f), ButtonKind.DANGER, height = 40.dp) {
-                        nav.back()
-                        act.notMine(name, id)
-                    }
-                }
+    }
+    if (correcting) CorrectSheet(reservation, act) { correcting = false }
+}
+
+@Composable
+private fun Status(reservation: Reservation) {
+    val status = reservation.effective().bookingStatus
+    val replaced = reservation.supersededBy != null
+    Line(
+        if (replaced) "Replaced" else status.label,
+        Type.metaStrong,
+        when {
+            replaced -> Colors.muted
+            status == BookingStatus.CONFIRMED -> Colors.ok
+            status == BookingStatus.CANCELLED -> Colors.gap
+            else -> Colors.soon
+        },
+    )
+}
+
+@Composable
+private fun BookingMenu(
+    reservation: Reservation,
+    trip: TripView?,
+    act: Act,
+    nav: Nav,
+    name: String,
+    onCorrect: () -> Unit,
+    onMail: (String) -> Unit,
+) {
+    val id = reservation.reservationId
+    val origin = reservation.origin
+    var open by remember { mutableStateOf(false) }
+    fun choose(action: () -> Unit): () -> Unit = {
+        open = false
+        action()
+    }
+    Box {
+        IconAction(R.drawable.ic_ellipsis_vertical, "Booking actions") { open = true }
+        DropdownMenu(
+            open, { open = false }, Modifier.widthIn(min = 236.dp),
+            shape = RoundedCornerShape(Radius.card), containerColor = Colors.control,
+        ) {
+            if (origin != null) MenuRow(R.drawable.ic_pencil, "Correct a detail", "when the mail was read wrong", onClick = choose(onCorrect))
+            else MenuRow(R.drawable.ic_pencil, "Edit a detail", onClick = choose(onCorrect))
+            if (reservation.filing.isSortable) {
+                MenuRow(R.drawable.ic_repeat, if (trip == null) "Add to a trip" else "Move to another trip", onClick = choose { nav.open(AppSheet.ChooseTrip(id)) })
+            }
+            if (reservation.filing.isSortable && trip != null) {
+                MenuRow(R.drawable.ic_circle_minus, "Take off this trip", onClick = choose { act.takeOff(trip.title, id) })
+            }
+            if (origin != null) MenuRow(R.drawable.ic_external_link, "Open in Gmail", onClick = choose { onMail(origin.link) })
+            if (reservation.filing.isSortable) {
+                MenuRow(R.drawable.ic_x, "Not mine", tint = Colors.gap, onClick = choose {
+                    nav.back()
+                    act.notMine(name, id)
+                })
             }
         }
     }
-    editing?.let { field -> FieldSheet(reservation, field, act) { editing = null } }
+}
+
+@Composable
+private fun MenuRow(icon: Int, text: String, meta: String? = null, tint: Color = Colors.text, onClick: () -> Unit) {
+    DropdownMenuItem(
+        text = {
+            Column {
+                Line(text, Type.row, tint)
+                if (meta != null) Meta(meta)
+            }
+        },
+        leadingIcon = { Glyph(icon, if (tint == Colors.text) Colors.muted else tint, 17.dp) },
+        onClick = onClick,
+    )
 }
 
 /** This booking and what comes just before and after it on the trip. */
@@ -147,136 +188,91 @@ private fun SurroundingRibbon(trip: TripView, reservation: Reservation, today: L
 }
 
 @Composable
-private fun FieldRow(label: String, value: String, edited: Boolean = false, onClick: (() -> Unit)? = null) {
-    Row(
-        Modifier.fillMaxWidth().ruleAbove()
-            .then(if (onClick == null) Modifier else Modifier.clickable(onClickLabel = "Edit", onClick = onClick))
-            .heightIn(min = 40.dp).padding(horizontal = Space.side, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Line(label, Type.meta, Colors.muted, Modifier.width(96.dp), maxLines = 2)
-        Line(value.ifBlank { "none" }, Type.value, if (value.isBlank()) Colors.muted else Colors.text, Modifier.weight(1f), maxLines = 3)
-        if (edited) Tag("edited", Colors.link)
-        if (onClick != null) Glyph(R.drawable.ic_pencil, Colors.faint, 14.dp)
-    }
-}
-
-@Composable
-private fun TripRow(trip: TripView?, act: Act, nav: Nav, id: String) {
+private fun TripRow(reservation: Reservation, trip: TripView?, nav: Nav) {
     ListRow(
         trip?.title ?: "Not on a trip",
         icon = R.drawable.ic_luggage,
         iconTint = Colors.muted,
-        minHeight = 48.dp,
+        minHeight = 40.dp,
         onClick = trip?.let { { nav.trip(it.key) } },
     ) {
-        AppButton(if (trip == null) "Add to a trip" else "Move") { nav.open(AppSheet.ChooseTrip(id)) }
-        if (trip != null) AppButton("Take off") { act.takeOff(trip.title, id) }
-    }
-}
-
-@Composable
-private fun MailRow(reservation: Reservation, phone: Phone) {
-    val origin = reservation.origin
-    val checked = reservation.parsed.parseConfidence != ParseConfidence.REVIEW
-    ListRow(
-        when {
-            origin == null -> "Entered by hand"
-            checked -> "Read from mail"
-            else -> "Read from mail, check it"
-        },
-        meta = reservation.sourceText(Today),
-        metaLines = 2,
-        icon = if (origin == null) R.drawable.ic_pencil else R.drawable.ic_mail,
-        iconTint = Colors.muted,
-        minHeight = 48.dp,
-    ) {
-        if (origin != null) AppButton("Open mail") { phone.openLink(origin.link) }
-    }
-    Rule()
-}
-
-@Composable
-private fun EditedByYou(reservation: Reservation, act: Act) {
-    val today = Today
-    val type = reservation.effective().type
-    Section("Edited by you")
-    reservation.edits.keys.sorted().forEach { field ->
-        Row(
-            Modifier.fillMaxWidth().padding(start = Space.side, end = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Line(field.label(type), Type.meta, Colors.muted, Modifier.width(96.dp))
-            Line("mail says ${reservation.valueOf(field, today).ifBlank { "nothing" }}", Type.body, modifier = Modifier.weight(1f), maxLines = 2)
-            TextAction("Reset", "Reset ${field.label(type)}") {
-                act.edit("${field.label(type)} reset", reservation.reservationId, field, null)
-            }
+        if (trip == null) AppButton("Add to a trip", kind = ButtonKind.PRIMARY) { nav.open(AppSheet.ChooseTrip(reservation.reservationId)) }
+        else {
+            Meta(trip.partPlayedBy(reservation))
+            Chevron()
         }
     }
 }
 
+/** `3 of 8 nights`, `way there`: what the trip has this booking for. */
 @Composable
-private fun FieldSheet(reservation: Reservation, field: EditableField, act: Act, onDismiss: () -> Unit) {
-    val id = reservation.reservationId
+private fun TripView.partPlayedBy(booking: Reservation): String {
+    val id = booking.reservationId
+    val held = ribbon.filterIsInstance<RibbonPiece.Nights>().filter { it.stay?.reservationId == id }.sumOf { it.nights.size }
+    val ride = ribbon.filterIsInstance<RibbonPiece.Ride>().firstOrNull { piece -> piece.legs.any { it.reservationId == id } }
+    return when {
+        held > 0 -> "$held of ${nights(nightCount)}"
+        ride != null -> when (itemOf(ride)?.item) {
+            ChecklistItem.GETTING_THERE -> "way there"
+            ChecklistItem.GETTING_BACK -> "way back"
+            else -> spanText(Today)
+        }
+        else -> spanText(Today)
+    }
+}
+
+/** Every field the app keeps of a booking, what the mail said where you changed it, and a way back to that. */
+@Composable
+private fun CorrectSheet(reservation: Reservation, act: Act, onDismiss: () -> Unit) {
+    val today = Today
     val shown = reservation.effective()
-    val label = field.label(shown.type)
-    val today = Today
-    fun save(value: String) {
-        act { Actions.edit(it, id, field, value) }
-        onDismiss()
+    val type = shown.type
+    var editing by remember { mutableStateOf<EditableField?>(null) }
+    editing?.let { field ->
+        return FieldSheet(
+            reservation, field,
+            onSave = { value -> act { Actions.edit(it, reservation.reservationId, field, value) } },
+            onDismiss = { editing = null },
+        )
     }
-    when (field) {
-        EditableField.TYPE -> ChoiceSheet(
-            label, ReservationType.entries.map { it.label }, shown.type.ordinal,
-            onPick = { save(ReservationType.entries[it].name) }, onDismiss = onDismiss,
-        )
-        EditableField.STATUS -> ChoiceSheet(
-            label, BookingStatus.entries.map { it.label }, shown.bookingStatus.ordinal,
-            onPick = { save(BookingStatus.entries[it].name) }, onDismiss = onDismiss,
-        )
-        EditableField.START, EditableField.END -> {
-            val starting = field == EditableField.START
-            DateTimeSheet(
-                title = label,
-                initial = if (starting) shown.start else shown.end,
-                near = if (starting) shown.end else shown.start,
-                defaultTimed = shown.type != ReservationType.LODGING,
-                // The start can still be saved: moving a whole booking later has to begin with one of the two.
-                problem = { picked ->
-                    val reversed = if (starting) endsBeforeStart(shown.type, picked, shown.end) else endsBeforeStart(shown.type, shown.start, picked)
-                    if (reversed) DateProblem("ends before it starts", blocks = !starting) else null
-                },
-                onDismiss = onDismiss,
-            ) { act { ledger -> Actions.edit(ledger, id, field, it.render()) } }
-        }
-        else -> {
-            var text by remember { mutableStateOf(shown.valueOf(field, today)) }
-            Sheet(label, onDismiss, footer = { SheetButtons("Save", onCancel = onDismiss) { save(text.trim()) } }) {
-                Field(
-                    null, text, { text = it }, spoken = label, focused = true,
-                    capitals = if (field == EditableField.CONFIRMATION) KeyboardCapitalization.Characters else KeyboardCapitalization.Sentences,
-                )
+    val byHand = reservation.origin == null
+    Sheet(
+        if (byHand) "Edit a detail" else "Correct a detail",
+        onDismiss,
+        subtitle = reservation.name(PlaceNames),
+        padded = false,
+        footer = if (reservation.edits.isEmpty()) null else ({
+            AppButton("Reset all edits", Modifier.fillMaxWidth(), height = 40.dp) {
+                act.resetEdits(reservation.reservationId)
+                onDismiss()
+            }
+        }),
+    ) {
+        EditableField.entries.filter { it.isShownFor(shown) }.forEach { field ->
+            val label = field.label(type)
+            val edited = field in reservation.edits
+            Row(
+                Modifier.fillMaxWidth().ruleAbove().clickable(onClickLabel = "Edit") { editing = field }
+                    .heightIn(min = 44.dp).padding(start = Space.side, end = if (edited) 6.dp else Space.side, top = 4.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Line(label, Type.meta, Colors.muted, Modifier.width(withText(96.dp)), maxLines = 2)
+                Column(Modifier.weight(1f)) {
+                    val value = shown.valueOf(field, today)
+                    Line(value.ifBlank { "none" }, Type.value, if (value.isBlank()) Colors.muted else Colors.text, maxLines = 3)
+                    if (edited) {
+                        val before = reservation.valueOf(field, today).ifBlank { "nothing" }
+                        Meta(if (byHand) "was $before" else "mail says $before", maxLines = 2)
+                    }
+                }
+                if (edited) {
+                    Tag("edited", Colors.link)
+                    TextAction("Reset", "Reset $label") { act.edit("$label reset", reservation.reservationId, field, null) }
+                } else Chevron()
             }
         }
     }
-}
-
-/** Only a ride or a rental has two places; anything else shows a second one when it has been given one. */
-private fun EditableField.isShownFor(shown: Reservation): Boolean =
-    this != EditableField.TO || shown.type.isLeg || shown.type == ReservationType.CAR || !shown.parsed.toName.isNullOrBlank()
-
-private fun Reservation.valueOf(field: EditableField, today: LocalDate): String = when (field) {
-    EditableField.TITLE -> parsed.title
-    EditableField.TYPE -> parsed.type.label
-    EditableField.STATUS -> parsed.bookingStatus.label
-    EditableField.START -> parsed.start?.textWithZone(today).orEmpty()
-    EditableField.END -> parsed.end?.textWithZone(today).orEmpty()
-    EditableField.FROM -> parsed.fromName.orEmpty()
-    EditableField.TO -> parsed.toName.orEmpty()
-    EditableField.CONFIRMATION -> parsed.confirmation.orEmpty()
-    EditableField.PROVIDER -> parsed.provider.orEmpty()
 }
 
 private const val NEIGHBOURS = 2

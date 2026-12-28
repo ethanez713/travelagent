@@ -100,6 +100,10 @@ class SampleActivity : ComponentActivity() {
             },
             onRetryAccount = { account = Account.Connected("traveler@example.com") },
             openLink = { link -> scope.launch { notices.say("Opens $link") } },
+            readMail = { origin ->
+                val ledger = (opening as? Opening.Ready)?.repository?.state?.value ?: ledger.Ledger()
+                SampleMail.read(state, ledger, origin)
+            },
             export = export,
             onExport = {
                 scope.launch {

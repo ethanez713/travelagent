@@ -13,6 +13,10 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.TripLedger">
 
+        <meta-data android:name="android.webkit.WebView.MetricsOptOut" android:value="true" />
+        <!-- Would report the address of every link and picture in a mail to be checked. -->
+        <meta-data android:name="android.webkit.WebView.EnableSafeBrowsing" android:value="false" />
+
         <!-- Compose redraws for every change listed, so the activity is not recreated: a rotation
              mid-form would otherwise drop the screen you were on and everything typed. -->
         <activity

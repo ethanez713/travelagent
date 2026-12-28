@@ -38,6 +38,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -292,9 +293,15 @@ fun AppButton(
     kind: ButtonKind = ButtonKind.SECONDARY,
     enabled: Boolean = true,
     height: Dp = 34.dp,
+    icon: Int? = null,
     onClick: () -> Unit,
 ) {
     val primary = kind == ButtonKind.PRIMARY
+    val ink = when (kind) {
+        ButtonKind.PRIMARY -> Colors.onPrimary
+        ButtonKind.SECONDARY -> Colors.text
+        ButtonKind.DANGER -> Colors.gap
+    }
     val shape = RoundedCornerShape(Radius.control)
     Box(
         modifier.heightIn(min = Space.touch).alpha(if (enabled) 1f else DISABLED)
@@ -308,15 +315,10 @@ fun AppButton(
                 .padding(horizontal = 12.dp, vertical = 4.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Line(
-                text,
-                Type.button,
-                when (kind) {
-                    ButtonKind.PRIMARY -> Colors.onPrimary
-                    ButtonKind.SECONDARY -> Colors.text
-                    ButtonKind.DANGER -> Colors.gap
-                },
-            )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (icon != null) Glyph(icon, ink, 17.dp)
+                Line(text, Type.button, ink)
+            }
         }
     }
 }
@@ -594,3 +596,7 @@ fun ChoiceRow(text: String, meta: String?, selected: Boolean, rule: Boolean = tr
 }
 
 private const val DISABLED = 0.45f
+
+/** A width that holds the same words at every text size. */
+@Composable
+fun withText(width: Dp): Dp = width * LocalDensity.current.fontScale
