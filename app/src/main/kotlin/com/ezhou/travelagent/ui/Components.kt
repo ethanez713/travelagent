@@ -175,7 +175,7 @@ fun TopBar(
                 .padding(vertical = 5.dp),
             contentAlignment = Alignment.CenterStart,
         ) {
-            Line(title, if (onBack == null) Type.screen else Type.page, color, Modifier.semantics { heading() }, maxLines = 2)
+            Line(title, Type.title, color, Modifier.semantics { heading() }, maxLines = 2)
         }
         actions()
     }
@@ -533,7 +533,7 @@ fun Sheet(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Column(Modifier.weight(1f)) {
-                Line(title, Type.page, modifier = Modifier.semantics { heading() }, maxLines = 2)
+                Line(title, Type.title, modifier = Modifier.semantics { heading() }, maxLines = 2)
                 if (subtitle != null) Meta(subtitle, maxLines = 2)
             }
             header()

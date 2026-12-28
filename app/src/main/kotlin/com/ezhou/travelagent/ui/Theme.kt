@@ -105,10 +105,7 @@ internal val DarkPalette = Palette(
 private fun variable(resource: Int, weight: FontWeight, nudge: Int = 0) =
     Font(resource, weight, variationSettings = FontVariation.Settings(FontVariation.weight(weight.weight + nudge)))
 
-private val Outfit = FontFamily(
-    variable(R.font.outfit, FontWeight.SemiBold, nudge = 1),
-    variable(R.font.outfit, FontWeight.Bold, nudge = 1),
-)
+private val Piazzolla = FontFamily(variable(R.font.piazzolla, FontWeight.SemiBold, nudge = 1))
 private val Hanken = FontFamily(
     variable(R.font.hanken_grotesk, FontWeight.Normal),
     variable(R.font.hanken_grotesk, FontWeight.Medium),
@@ -116,8 +113,8 @@ private val Hanken = FontFamily(
     variable(R.font.hanken_grotesk, FontWeight.Bold),
 )
 
-private fun title(size: Int, line: Int, weight: FontWeight = FontWeight.Bold) =
-    TextStyle(fontFamily = Outfit, fontWeight = weight, fontSize = size.sp, lineHeight = line.sp, fontFeatureSettings = "tnum")
+private fun heading(size: Int, line: Int) =
+    TextStyle(fontFamily = Piazzolla, fontWeight = FontWeight.SemiBold, fontSize = size.sp, lineHeight = line.sp)
 
 private fun text(size: Int, line: Int, weight: FontWeight = FontWeight.Normal) =
     TextStyle(fontFamily = Hanken, fontWeight = weight, fontSize = size.sp, lineHeight = line.sp, fontFeatureSettings = "tnum")
@@ -133,14 +130,13 @@ private val MaterialType = Typography().run {
     )
 }
 
-/** Titles are Outfit, everything else Hanken Grotesk, both with figures of one width. */
+/** Titles, trips and months are Piazzolla. Rows, labels and figures are Hanken Grotesk, whose figures are all one width. */
 object Type {
-    val screen = title(20, 24)
-    val page = title(18, 22)
-    val day = title(17, 20)
-    val card = title(16, 20, FontWeight.SemiBold)
-    val month = title(15, 18)
-    val cardSmall = title(14, 18, FontWeight.SemiBold)
+    val title = heading(20, 24)
+    val day = text(17, 20, FontWeight.Bold)
+    val card = heading(17, 20)
+    val month = heading(16, 19)
+    val cardSmall = heading(14, 18)
 
     val row = text(14, 18, FontWeight.SemiBold)
     val rowSmall = text(13, 16, FontWeight.SemiBold)
@@ -157,6 +153,7 @@ object Type {
 
 object Radius {
     val bar = 4.dp
+    val around = 6.dp
     val control = 8.dp
     val strip = 10.dp
     val card = 12.dp
